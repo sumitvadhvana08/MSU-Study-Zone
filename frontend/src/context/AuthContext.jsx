@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { request } from '../api/client';
+import { request, clearCatalogCache } from '../api/client';
 
 const AuthContext = createContext(null);
 
@@ -33,6 +33,7 @@ export function AuthProvider({ children }) {
       body: JSON.stringify({ email, password }),
     });
     if (res && res.data) {
+      clearCatalogCache();
       setUser(res.data);
       return res.data;
     }
@@ -45,6 +46,7 @@ export function AuthProvider({ children }) {
       body: JSON.stringify({ credential, branchId, semesterId }),
     });
     if (res && res.data) {
+      clearCatalogCache();
       setUser(res.data);
       return res.data;
     }
@@ -63,6 +65,7 @@ export function AuthProvider({ children }) {
     try {
       await request('/api/auth/logout', { method: 'POST' });
     } finally {
+      clearCatalogCache();
       setUser(null);
     }
   }

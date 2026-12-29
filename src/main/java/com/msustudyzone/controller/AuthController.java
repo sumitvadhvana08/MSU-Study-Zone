@@ -3,12 +3,14 @@ package com.msustudyzone.controller;
 import com.msustudyzone.dto.ApiResponse;
 import com.msustudyzone.dto.GoogleLoginRequest;
 import com.msustudyzone.dto.LoginRequest;
+import com.msustudyzone.dto.PendingRegistrationResponse;
 import com.msustudyzone.dto.RegisterRequest;
 import com.msustudyzone.dto.SendOtpRequest;
 import com.msustudyzone.dto.UserResponse;
+import com.msustudyzone.dto.VerifyOtpRequest;
 import com.msustudyzone.service.AuthService;
-import com.msustudyzone.service.EmailVerificationService;
 import com.msustudyzone.service.GoogleAuthService;
+import com.msustudyzone.service.RegistrationOtpService;
 import com.msustudyzone.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -22,10 +24,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Map;
-
 /**
- * Public authentication endpoints for user login, registration, session check, and CSRF token retrieval.
+ * Public authentication endpoints for user login, OTP-verified registration,
+ * session check, and CSRF token retrieval.
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -34,16 +35,16 @@ public class AuthController {
     private final AuthService authService;
     private final UserService userService;
     private final GoogleAuthService googleAuthService;
-    private final EmailVerificationService emailVerificationService;
+    private final RegistrationOtpService registrationOtpService;
 
     public AuthController(AuthService authService,
                           UserService userService,
                           GoogleAuthService googleAuthService,
-                          EmailVerificationService emailVerificationService) {
+                          RegistrationOtpService registrationOtpService) {
         this.authService = authService;
         this.userService = userService;
         this.googleAuthService = googleAuthService;
-        this.emailVerificationService = emailVerificationService;
+        this.registrationOtpService = registrationOtpService;
     }
 
     /**
@@ -71,34 +72,39 @@ public class AuthController {
     }
 
     /**
-     * Reports whether SMTP email verification OTP is required during registration.
-     */
-    @GetMapping("/email-config")
-    public ResponseEntity<ApiResponse<Map<String, Boolean>>> getEmailConfig() {
-        return ResponseEntity.ok(ApiResponse.success(
-                Map.of("otpRequired", emailVerificationService.isOtpRequired())
-        ));
-    }
-
-    /**
-     * Sends a 6-digit SMTP verification OTP to an unregistered email address.
-     */
-    @PostMapping("/send-otp")
-    public ResponseEntity<ApiResponse<Void>> sendOtp(@Valid @RequestBody SendOtpRequest request) {
-        emailVerificationService.sendRegistrationOtp(request.email());
-        return ResponseEntity.ok(ApiResponse.success("Verification code sent to your email."));
-    }
-
-    /**
-     * Registers a new student account.
+     * Starts student registration by storing a pending registration with hashed password and OTP,
+     * then sending a 6-digit verification code via SMTP. Does not create the user until verified.
      */
     @PostMapping("/register")
-    public ResponseEntity<ApiResponse<UserResponse>> register(
-            @Valid @RequestBody RegisterRequest request) {
-        emailVerificationService.verifyAndConsumeOtp(request.email(), request.otp());
-        UserResponse createdStudent = userService.registerStudent(request);
+    public ResponseEntity<ApiResponse<PendingRegistrationResponse>> register(
+            @Valid @RequestBody RegisterRequest request,
+            HttpServletRequest httpRequest) {
+        PendingRegistrationResponse pending = registrationOtpService.startRegistration(request, httpRequest.getRemoteAddr());
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(ApiResponse.success("Verification code sent to your email.", pending));
+    }
+
+    /**
+     * Verifies the 6-digit email OTP and creates the student account.
+     */
+    @PostMapping("/verify-otp")
+    public ResponseEntity<ApiResponse<UserResponse>> verifyOtp(
+            @Valid @RequestBody VerifyOtpRequest request,
+            HttpServletRequest httpRequest) {
+        UserResponse createdStudent = registrationOtpService.verifyOtpAndCreateUser(request, httpRequest.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Registration successful. You can now login.", createdStudent));
+                .body(ApiResponse.success("Email verified. Your account has been created and you can now sign in.", createdStudent));
+    }
+
+    /**
+     * Resends a fresh 6-digit OTP for an existing pending registration (60s cooldown).
+     */
+    @PostMapping("/resend-otp")
+    public ResponseEntity<ApiResponse<PendingRegistrationResponse>> resendOtp(
+            @Valid @RequestBody SendOtpRequest request,
+            HttpServletRequest httpRequest) {
+        PendingRegistrationResponse pending = registrationOtpService.resendOtp(request.email(), httpRequest.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.success("A new verification code has been sent to your email.", pending));
     }
 
     /**

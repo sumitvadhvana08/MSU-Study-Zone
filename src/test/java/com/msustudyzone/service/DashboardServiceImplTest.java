@@ -4,15 +4,14 @@ import com.msustudyzone.dto.StudentDashboardResponse;
 import com.msustudyzone.model.Role;
 import com.msustudyzone.model.User;
 import com.msustudyzone.repository.BranchRepository;
-import com.msustudyzone.repository.StudentProgressRepository;
 import com.msustudyzone.repository.StudyMaterialRepository;
 import com.msustudyzone.repository.SubjectRepository;
-import com.msustudyzone.repository.SyllabusUnitRepository;
 import com.msustudyzone.repository.TimetableRepository;
 import com.msustudyzone.repository.UserRepository;
 import com.msustudyzone.security.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -23,11 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for DashboardServiceImpl scoped progress calculation and SQL-limited recent materials.
+ * Unit tests for DashboardServiceImpl SQL-limited recent materials and timetable fallback.
  */
 class DashboardServiceImplTest {
 
@@ -37,17 +37,16 @@ class DashboardServiceImplTest {
     }
 
     @Test
-    void studentDashboardScopesProgressAndLimitsRecentMaterialsInRepository() {
+    void studentDashboardLimitsRecentMaterialsAndTimetableInSql() {
         UserRepository userRepo = mock(UserRepository.class);
         BranchRepository branchRepo = mock(BranchRepository.class);
         SubjectRepository subjectRepo = mock(SubjectRepository.class);
         StudyMaterialRepository materialRepo = mock(StudyMaterialRepository.class);
         TimetableRepository timetableRepo = mock(TimetableRepository.class);
-        SyllabusUnitRepository unitRepo = mock(SyllabusUnitRepository.class);
-        StudentProgressRepository progressRepo = mock(StudentProgressRepository.class);
+        JdbcTemplate jdbcTemplate = new JdbcTemplate();
 
         DashboardServiceImpl service = new DashboardServiceImpl(
-                userRepo, branchRepo, subjectRepo, materialRepo, timetableRepo, unitRepo, progressRepo
+                userRepo, branchRepo, subjectRepo, materialRepo, timetableRepo, jdbcTemplate
         );
 
         User student = new User();
@@ -69,15 +68,12 @@ class DashboardServiceImplTest {
         when(subjectRepo.findByBranchIdAndSemesterId(1L, 3L)).thenReturn(List.of());
         when(materialRepo.findRecentByBranchAndSemester(1L, 3L, 5)).thenReturn(List.of());
         when(timetableRepo.findByBranchAndSemester(eq(1L), eq(3L), any())).thenReturn(List.of());
-        when(progressRepo.countTotalUnitsForBranchAndSemester(1L, 3L)).thenReturn(4);
-        when(progressRepo.countCompletedUnitsForBranchAndSemester(5L, 1L, 3L)).thenReturn(2);
 
         StudentDashboardResponse res = service.getStudentDashboard(5L);
 
-        assertEquals(4, res.totalUnits());
-        assertEquals(2, res.completedUnits());
-        assertEquals(50.0, res.overallCompletionPercentage());
+        assertEquals(0, res.recentMaterials().size());
+        assertEquals(0, res.upcomingTimetable().size());
         verify(materialRepo).findRecentByBranchAndSemester(1L, 3L, 5);
-        verify(progressRepo).countCompletedUnitsForBranchAndSemester(5L, 1L, 3L);
+        verify(timetableRepo, never()).findUpcomingByBranchAndSemester(any(), any(), any(Integer.class));
     }
 }

@@ -25,11 +25,5 @@ public record RegisterRequest(
         Long branchId,
 
         @NotNull(message = "Semester selection is required")
-        Long semesterId,
-
-        String otp
-) {
-    public RegisterRequest(String fullName, String email, String password, Long branchId, Long semesterId) {
-        this(fullName, email, password, branchId, semesterId, null);
-    }
-}
+        Long semesterId
+) {}

@@ -48,8 +48,12 @@ export default function StudyMaterials() {
   }, [searchParams]);
 
   useEffect(() => {
-    loadSubjects();
-  }, []);
+    if (user?.branchId && user?.semesterId) {
+      loadSubjects(user.branchId, user.semesterId);
+    } else {
+      setSubjects([]);
+    }
+  }, [user?.branchId, user?.semesterId]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery), 300);
@@ -60,11 +64,11 @@ export default function StudyMaterials() {
     loadMaterials();
   }, [selectedSubjectId, debouncedSearch]);
 
-  async function loadSubjects() {
+  async function loadSubjects(branchId, semesterId) {
     try {
-      const res = await request('/api/student/dashboard');
-      if (res && res.data && res.data.enrolledSubjects) {
-        setSubjects(res.data.enrolledSubjects);
+      const res = await request(`/api/public/subjects?branchId=${branchId}&semesterId=${semesterId}`);
+      if (res && Array.isArray(res.data)) {
+        setSubjects(res.data);
       }
     } catch (err) {
       setError(err.message || 'Failed to load enrolled subjects.');

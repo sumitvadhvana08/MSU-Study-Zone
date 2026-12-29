@@ -10,15 +10,14 @@ import com.msustudyzone.exception.ResourceNotFoundException;
 import com.msustudyzone.model.DayOfWeek;
 import com.msustudyzone.model.User;
 import com.msustudyzone.repository.BranchRepository;
-import com.msustudyzone.repository.StudentProgressRepository;
 import com.msustudyzone.repository.StudyMaterialRepository;
 import com.msustudyzone.repository.SubjectRepository;
-import com.msustudyzone.repository.SyllabusUnitRepository;
 import com.msustudyzone.repository.TimetableRepository;
 import com.msustudyzone.repository.UserRepository;
 import com.msustudyzone.security.SecurityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -38,33 +37,48 @@ public class DashboardServiceImpl implements DashboardService {
     private final SubjectRepository subjectRepository;
     private final StudyMaterialRepository studyMaterialRepository;
     private final TimetableRepository timetableRepository;
-    private final SyllabusUnitRepository syllabusUnitRepository;
-    private final StudentProgressRepository studentProgressRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public DashboardServiceImpl(UserRepository userRepository,
                                 BranchRepository branchRepository,
                                 SubjectRepository subjectRepository,
                                 StudyMaterialRepository studyMaterialRepository,
                                 TimetableRepository timetableRepository,
-                                SyllabusUnitRepository syllabusUnitRepository,
-                                StudentProgressRepository studentProgressRepository) {
+                                JdbcTemplate jdbcTemplate) {
         this.userRepository = userRepository;
         this.branchRepository = branchRepository;
         this.subjectRepository = subjectRepository;
         this.studyMaterialRepository = studyMaterialRepository;
         this.timetableRepository = timetableRepository;
-        this.syllabusUnitRepository = syllabusUnitRepository;
-        this.studentProgressRepository = studentProgressRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
     public AdminDashboardResponse getAdminDashboardStats() {
-        long totalStudents = userRepository.countStudents();
-        long totalBranches = branchRepository.countBranches();
-        long totalSubjects = subjectRepository.countSubjects();
-        long totalMaterials = studyMaterialRepository.countMaterials();
-        long totalTimetableEntries = timetableRepository.countTimetableEntries();
-        long totalSyllabusUnits = syllabusUnitRepository.countUnits();
+        // Combine all 5 summary counts into a single SQL round trip
+        long[] counts = jdbcTemplate.queryForObject(
+                """
+                SELECT
+                    (SELECT COUNT(1) FROM users WHERE role = 'STUDENT') AS students,
+                    (SELECT COUNT(1) FROM branches) AS branches,
+                    (SELECT COUNT(1) FROM subjects) AS subjects,
+                    (SELECT COUNT(1) FROM study_materials) AS materials,
+                    (SELECT COUNT(1) FROM timetable) AS timetable_entries
+                """,
+                (rs, rowNum) -> new long[]{
+                        rs.getLong("students"),
+                        rs.getLong("branches"),
+                        rs.getLong("subjects"),
+                        rs.getLong("materials"),
+                        rs.getLong("timetable_entries")
+                }
+        );
+
+        long totalStudents = counts != null ? counts[0] : 0L;
+        long totalBranches = counts != null ? counts[1] : 0L;
+        long totalSubjects = counts != null ? counts[2] : 0L;
+        long totalMaterials = counts != null ? counts[3] : 0L;
+        long totalTimetableEntries = counts != null ? counts[4] : 0L;
 
         List<StudyMaterialResponse> recentUploads = studyMaterialRepository.findRecent(5)
                 .stream()
@@ -85,7 +99,6 @@ public class DashboardServiceImpl implements DashboardService {
                 totalSubjects,
                 totalMaterials,
                 totalTimetableEntries,
-                totalSyllabusUnits,
                 recentUploads,
                 recentStudents
         );
@@ -105,10 +118,7 @@ public class DashboardServiceImpl implements DashboardService {
                     profile,
                     Collections.emptyList(),
                     Collections.emptyList(),
-                    Collections.emptyList(),
-                    0,
-                    0,
-                    0.0
+                    Collections.emptyList()
             );
         }
 
@@ -121,44 +131,26 @@ public class DashboardServiceImpl implements DashboardService {
                 .map(SubjectResponse::fromSubject)
                 .toList();
 
-        // 2. Recent materials (top 5 for student's branch & semester directly in SQL)
+        // 2. Recent materials (top 5 directly in SQL)
         List<StudyMaterialResponse> recentMaterials = studyMaterialRepository.findRecentByBranchAndSemester(branchId, semesterId, 5)
                 .stream()
                 .map(StudyMaterialResponse::fromStudyMaterial)
                 .toList();
 
-        // 3. Timetable (today's schedule if available, else upcoming weekly entries)
+        // 3. Timetable (only today's lectures)
         DayOfWeek today = resolveCurrentDayOfWeek();
         List<TimetableResponse> upcomingTimetable = timetableRepository.findByBranchAndSemester(branchId, semesterId, today)
                 .stream()
                 .map(TimetableResponse::fromTimetable)
                 .toList();
 
-        if (upcomingTimetable.isEmpty()) {
-            upcomingTimetable = timetableRepository.findByBranchAndSemester(branchId, semesterId, null)
-                    .stream()
-                    .limit(5)
-                    .map(TimetableResponse::fromTimetable)
-                    .toList();
-        }
-
-        // 4. Progress metrics scoped to the student's current branch and semester
-        int totalUnits = studentProgressRepository.countTotalUnitsForBranchAndSemester(branchId, semesterId);
-        int completedUnits = studentProgressRepository.countCompletedUnitsForBranchAndSemester(studentId, branchId, semesterId);
-
-        double percentage = totalUnits > 0 ? Math.min(100.0, ((double) completedUnits / totalUnits) * 100.0) : 0.0;
-        percentage = Math.round(percentage * 10.0) / 10.0;
-
-        log.debug("Compiled student dashboard for id: {} with {}% syllabus completion", studentId, percentage);
+        log.debug("Compiled student dashboard for id: {}", studentId);
 
         return new StudentDashboardResponse(
                 profile,
                 subjects,
                 recentMaterials,
-                upcomingTimetable,
-                totalUnits,
-                completedUnits,
-                percentage
+                upcomingTimetable
         );
     }
 

@@ -1,0 +1,29 @@
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Frontend build outputs and local node_modules (rebuilt inside Stage 1)
+frontend/node_modules/
+frontend/dist/
+node_modules/
+dist/
+package-lock.json
+
+# Local uploads and Maven build outputs
+uploads/
+target/
+*.jar
+*.log
+
+# Version control, IDE, and docs
+.git/
+.github/
+.idea/
+.vscode/
+*.iml
+*.md
+*.sql

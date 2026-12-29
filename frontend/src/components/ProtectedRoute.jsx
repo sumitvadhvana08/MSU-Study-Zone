@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from './Navbar';
@@ -41,7 +41,15 @@ export default function ProtectedRoute({ requiredRole }) {
           onClose={() => setMobileMenuOpen(false)}
         />
         <main id="main-content" className="main-area" tabIndex={-1}>
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="state-box" role="status" aria-live="polite">
+                Loading page...
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

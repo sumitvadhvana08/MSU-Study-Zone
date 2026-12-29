@@ -85,7 +85,6 @@ export default function AdminDashboard() {
     totalSubjects,
     totalMaterials,
     totalTimetableEntries,
-    totalSyllabusUnits,
     recentUploads,
     recentStudents,
   } = stats;
@@ -105,7 +104,7 @@ export default function AdminDashboard() {
 
       <Alert type="danger" message={error} onClose={() => setError('')} />
 
-      <div className="summary-strip summary-strip-6" aria-label="Library totals">
+      <div className="summary-strip summary-strip-5" aria-label="Library totals">
         <div className="summary-cell">
           <div className="summary-label">Students</div>
           <div className="summary-value">{totalStudents}</div>
@@ -125,10 +124,6 @@ export default function AdminDashboard() {
         <div className="summary-cell">
           <div className="summary-label">Lectures</div>
           <div className="summary-value">{totalTimetableEntries}</div>
-        </div>
-        <div className="summary-cell">
-          <div className="summary-label">Syllabus units</div>
-          <div className="summary-value">{totalSyllabusUnits}</div>
         </div>
       </div>
 

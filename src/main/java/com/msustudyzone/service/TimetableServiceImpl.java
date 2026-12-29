@@ -8,11 +8,12 @@ import com.msustudyzone.model.DayOfWeek;
 import com.msustudyzone.model.Semester;
 import com.msustudyzone.model.Subject;
 import com.msustudyzone.model.TimetableEntry;
+import com.msustudyzone.model.User;
 import com.msustudyzone.repository.BranchRepository;
 import com.msustudyzone.repository.SemesterRepository;
 import com.msustudyzone.repository.SubjectRepository;
 import com.msustudyzone.repository.TimetableRepository;
-import com.msustudyzone.security.CustomUserDetails;
+import com.msustudyzone.repository.UserRepository;
 import com.msustudyzone.security.SecurityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,15 +35,18 @@ public class TimetableServiceImpl implements TimetableService {
     private final BranchRepository branchRepository;
     private final SemesterRepository semesterRepository;
     private final SubjectRepository subjectRepository;
+    private final UserRepository userRepository;
 
     public TimetableServiceImpl(TimetableRepository timetableRepository,
                                 BranchRepository branchRepository,
                                 SemesterRepository semesterRepository,
-                                SubjectRepository subjectRepository) {
+                                SubjectRepository subjectRepository,
+                                UserRepository userRepository) {
         this.timetableRepository = timetableRepository;
         this.branchRepository = branchRepository;
         this.semesterRepository = semesterRepository;
         this.subjectRepository = subjectRepository;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -102,9 +106,11 @@ public class TimetableServiceImpl implements TimetableService {
 
     @Override
     public List<TimetableResponse> getStudentTimetable(DayOfWeek dayOfWeek) {
-        CustomUserDetails student = SecurityUtils.getRequiredCurrentUserDetails();
+        Long studentId = SecurityUtils.getCurrentUserId();
+        User student = userRepository.findById(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + studentId));
         if (student.getBranchId() == null || student.getSemesterId() == null) {
-            throw new BadRequestException("Your account is not assigned to a branch or semester. Please contact administration.");
+            throw new BadRequestException("Your account is not assigned to a branch or semester. Please complete your profile first.");
         }
         return getTimetable(student.getBranchId(), student.getSemesterId(), dayOfWeek);
     }

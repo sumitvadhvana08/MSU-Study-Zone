@@ -11,7 +11,6 @@ public record AdminDashboardResponse(
         long totalSubjects,
         long totalMaterials,
         long totalTimetableEntries,
-        long totalSyllabusUnits,
         List<StudyMaterialResponse> recentUploads,
         List<UserResponse> recentStudents
 ) {}

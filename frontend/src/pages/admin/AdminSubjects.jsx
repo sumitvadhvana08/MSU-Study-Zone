@@ -189,7 +189,7 @@ export default function AdminSubjects() {
   async function handleDelete(id, subName) {
     if (
       !window.confirm(
-        `Delete subject "${subName}"? All study materials and syllabus units mapped to this subject will also be deleted.`
+        `Delete subject "${subName}"? All study materials mapped to this subject will also be deleted.`
       )
     ) {
       return;

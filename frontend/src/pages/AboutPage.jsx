@@ -7,7 +7,7 @@ const APP_FEATURES = [
   {
     title: 'Branch & semester organization',
     description:
-      'Every student sees subjects, notes, lecture schedules, and syllabus units matched to their selected branch and semester.',
+      'Every student sees subjects, notes, and lecture schedules matched to their selected branch and semester.',
   },
   {
     title: 'Three material categories',
@@ -20,9 +20,9 @@ const APP_FEATURES = [
       'Supports PDF, PPT, and PPTX files up to 20 MB per upload, with in-browser preview and direct download.',
   },
   {
-    title: 'Timetable & syllabus tracker',
+    title: 'Lecture timetable',
     description:
-      'Check weekly or day-wise lecture timings, rooms, and faculty names, and mark syllabus units completed as you study.',
+      'Check weekly or day-wise lecture timings, classrooms, and faculty names for your current semester.',
   },
 ];
 

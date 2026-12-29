@@ -83,6 +83,25 @@ public class JdbcTimetableRepository implements TimetableRepository {
     }
 
     @Override
+    public List<TimetableEntry> findUpcomingByBranchAndSemester(Long branchId, Long semesterId, int limit) {
+        String sql = SELECT_BASE + """
+                WHERE t.branch_id = ? AND t.semester_id = ?
+                ORDER BY CASE t.day_of_week
+                    WHEN 'MONDAY' THEN 1
+                    WHEN 'TUESDAY' THEN 2
+                    WHEN 'WEDNESDAY' THEN 3
+                    WHEN 'THURSDAY' THEN 4
+                    WHEN 'FRIDAY' THEN 5
+                    WHEN 'SATURDAY' THEN 6
+                    WHEN 'SUNDAY' THEN 7
+                    ELSE 8
+                END, t.start_time ASC
+                LIMIT ?
+                """;
+        return jdbcTemplate.query(sql, rowMapper, branchId, semesterId, limit);
+    }
+
+    @Override
     public TimetableEntry save(TimetableEntry entry) {
         String sql = """
                 INSERT INTO timetable (branch_id, semester_id, subject_id, day_of_week, lecture_date, start_time, end_time, classroom, faculty_name)

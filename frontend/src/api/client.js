@@ -1,7 +1,49 @@
 /**
  * MSUStudyZone API HTTP Client
- * Wraps fetch with credentials, CSRF token propagation, and standard JSON handling.
+ * Wraps fetch with credentials, CSRF token propagation, standard JSON handling,
+ * in-flight GET deduplication, and a short-TTL cache for structural catalog endpoints only.
+ * NEVER caches private user data.
  */
+
+// Base URL comes from VITE_API_BASE_URL (empty string uses same-origin /api proxy or bundled backend).
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+
+function resolveUrl(url) {
+  if (!url || /^https?:\/\//i.test(url)) {
+    return url;
+  }
+  return `${API_BASE_URL}${url.startsWith('/') ? url : `/${url}`}`;
+}
+
+const CATALOG_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
+const catalogCache = new Map(); // url -> { data, expiresAt }
+const inFlightGets = new Map(); // url -> Promise
+
+function isCatalogGet(url) {
+  return (
+    url.startsWith('/api/public/branches') ||
+    url.startsWith('/api/public/subjects') ||
+    url.startsWith('/api/admin/branches') ||
+    url.startsWith('/api/admin/semesters') ||
+    url.startsWith('/api/admin/subjects')
+  );
+}
+
+function isCatalogMutation(url, method) {
+  if (!method || method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return false;
+  }
+  return (
+    url.startsWith('/api/admin/branches') ||
+    url.startsWith('/api/admin/semesters') ||
+    url.startsWith('/api/admin/subjects')
+  );
+}
+
+export function clearCatalogCache() {
+  catalogCache.clear();
+  inFlightGets.clear();
+}
 
 // Helper to extract CSRF token from cookie
 function getCookie(name) {
@@ -11,25 +53,26 @@ function getCookie(name) {
   return null;
 }
 
-export async function request(url, options = {}) {
+async function performFetch(url, options) {
   const defaultHeaders = {};
+  const method = (options.method || 'GET').toUpperCase();
 
   // For non-GET requests and non-FormData, set JSON Content-Type
   const isFormData = options.body instanceof FormData;
-  if (!isFormData && options.method && options.method.toUpperCase() !== 'GET') {
+  if (!isFormData && method !== 'GET') {
     defaultHeaders['Content-Type'] = 'application/json';
   }
 
   // Set CSRF token header if present in cookies
   const csrfToken = getCookie('XSRF-TOKEN');
-  if (csrfToken && options.method && !['GET', 'HEAD', 'OPTIONS'].includes(options.method.toUpperCase())) {
+  if (csrfToken && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
     defaultHeaders['X-XSRF-TOKEN'] = decodeURIComponent(csrfToken);
   }
 
   let response;
   try {
-    response = await fetch(url, {
-      credentials: 'include', // Ensures JSESSIONID cookie is exchanged
+    response = await fetch(resolveUrl(url), {
+      credentials: 'include', // Ensures JSESSIONID & XSRF-TOKEN cookies are exchanged
       ...options,
       headers: {
         ...defaultHeaders,
@@ -68,6 +111,46 @@ export async function request(url, options = {}) {
     throw error;
   }
 
+  return data;
+}
+
+export async function request(url, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const isGet = method === 'GET' && options.responseType !== 'blob';
+
+  if (isGet) {
+    const canCache = isCatalogGet(url) && !options.skipCache;
+    if (canCache) {
+      const cached = catalogCache.get(url);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.data;
+      }
+    }
+
+    const existingPromise = inFlightGets.get(url);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const promise = performFetch(url, options)
+      .then((data) => {
+        if (canCache) {
+          catalogCache.set(url, { data, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS });
+        }
+        return data;
+      })
+      .finally(() => {
+        inFlightGets.delete(url);
+      });
+
+    inFlightGets.set(url, promise);
+    return promise;
+  }
+
+  const data = await performFetch(url, options);
+  if (isCatalogMutation(url, method)) {
+    clearCatalogCache();
+  }
   return data;
 }
 

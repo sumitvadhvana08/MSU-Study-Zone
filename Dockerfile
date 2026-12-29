@@ -1,5 +1,23 @@
 # ==============================================================================
-# Stage 1: Build executable Spring Boot JAR with Maven + Eclipse Temurin JDK 21
+# Stage 1: Build React (Vite) frontend
+# ==============================================================================
+FROM node:20-alpine AS frontend-builder
+
+WORKDIR /frontend
+
+# Copy package manifests first to cache npm install across source changes
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+# Copy frontend source and build static bundle into /frontend/dist
+# Optional build arg lets Render inject VITE_GOOGLE_CLIENT_ID if serving frontend from Render
+ARG VITE_GOOGLE_CLIENT_ID=""
+ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID
+COPY frontend/ ./
+RUN npm run build
+
+# ==============================================================================
+# Stage 2: Build executable Spring Boot JAR with bundled frontend static files
 # ==============================================================================
 FROM maven:3.9.9-eclipse-temurin-21 AS builder
 
@@ -9,14 +27,15 @@ WORKDIR /build
 COPY pom.xml .
 RUN mvn -B -ntp dependency:go-offline
 
-# Copy backend source and resources only (frontend is excluded via .dockerignore)
+# Copy backend source and resources, then place built React assets in static/
 COPY src ./src
+COPY --from=frontend-builder /frontend/dist ./src/main/resources/static
 
 # Build the repackaged Spring Boot executable JAR
 RUN mvn -B -ntp clean package -DskipTests
 
 # ==============================================================================
-# Stage 2: Lightweight Eclipse Temurin JRE 21 Alpine Runtime (Render 512 MB tier)
+# Stage 3: Lightweight Eclipse Temurin JRE 21 Alpine Runtime (Render 512 MB tier)
 # ==============================================================================
 FROM eclipse-temurin:21-jre-alpine
 

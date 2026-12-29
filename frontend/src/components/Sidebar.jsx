@@ -6,13 +6,11 @@ import {
   BookIcon,
   FileIcon,
   CalendarIcon,
-  CheckSquareIcon,
   UserIcon,
   UsersIcon,
   BuildingIcon,
   LayersIcon,
   FolderIcon,
-  ListIcon,
   CloseIcon,
   LogoutIcon,
 } from './Icons';
@@ -35,10 +33,6 @@ function NavLinks({ isAdmin, isStudent, onNavigate }) {
           <NavLink to="/student/timetable" className={cls} onClick={onNavigate}>
             <CalendarIcon size={18} />
             <span>Timetable</span>
-          </NavLink>
-          <NavLink to="/student/syllabus" className={cls} onClick={onNavigate}>
-            <CheckSquareIcon size={18} />
-            <span>Syllabus</span>
           </NavLink>
           <NavLink to="/student/profile" className={cls} onClick={onNavigate}>
             <UserIcon size={18} />
@@ -72,10 +66,6 @@ function NavLinks({ isAdmin, isStudent, onNavigate }) {
           <NavLink to="/admin/timetable" className={cls} onClick={onNavigate}>
             <CalendarIcon size={18} />
             <span>Timetable</span>
-          </NavLink>
-          <NavLink to="/admin/syllabus" className={cls} onClick={onNavigate}>
-            <ListIcon size={18} />
-            <span>Syllabus units</span>
           </NavLink>
           <NavLink to="/admin/students" className={cls} onClick={onNavigate}>
             <UsersIcon size={18} />

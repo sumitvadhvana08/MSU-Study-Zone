@@ -41,15 +41,21 @@ public class SecurityConfig {
     private final JsonAuthenticationEntryPoint authenticationEntryPoint;
     private final JsonAccessDeniedHandler accessDeniedHandler;
     private final String allowedOrigins;
+    private final String cookieSameSite;
+    private final boolean cookieSecure;
 
     public SecurityConfig(CustomUserDetailsService userDetailsService,
                           JsonAuthenticationEntryPoint authenticationEntryPoint,
                           JsonAccessDeniedHandler accessDeniedHandler,
-                          @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000}") String allowedOrigins) {
+                          @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000}") String allowedOrigins,
+                          @Value("${server.servlet.session.cookie.same-site:strict}") String cookieSameSite,
+                          @Value("${server.servlet.session.cookie.secure:false}") boolean cookieSecure) {
         this.userDetailsService = userDetailsService;
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
         this.allowedOrigins = allowedOrigins;
+        this.cookieSameSite = cookieSameSite;
+        this.cookieSecure = cookieSecure;
     }
 
     @Bean
@@ -99,6 +105,11 @@ public class SecurityConfig {
         // Configure Cookie-based CSRF so frontend can read the XSRF-TOKEN cookie
         CookieCsrfTokenRepository tokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         tokenRepository.setCookiePath("/");
+        tokenRepository.setCookieCustomizer(cookie -> cookie
+                .path("/")
+                .sameSite(cookieSameSite)
+                .secure(cookieSecure)
+        );
 
         CsrfTokenRequestAttributeHandler requestHandler = new CsrfTokenRequestAttributeHandler();
         requestHandler.setCsrfRequestAttributeName(null);
@@ -112,10 +123,10 @@ public class SecurityConfig {
                 .ignoringRequestMatchers(
                         "/api/auth/login",
                         "/api/auth/register",
+                        "/api/auth/verify-otp",
+                        "/api/auth/resend-otp",
                         "/api/auth/logout",
-                        "/api/auth/google",
-                        "/api/auth/send-otp",
-                        "/api/auth/email-config"
+                        "/api/auth/google"
                 )
             )
             .sessionManagement(session -> session
@@ -130,15 +141,41 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api/public/**").permitAll()
 
-                // Static resources
-                .requestMatchers("/", "/index.html", "/favicon.ico", "/css/**", "/js/**").permitAll()
-
-                // Role-based authorization
+                // Role-based API authorization (unchanged)
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/student/**").hasRole("STUDENT")
+                .requestMatchers("/api/**").authenticated()
 
-                // Any other request must be authenticated
-                .anyRequest().authenticated()
+                // Bundled React static assets and public client-side routes
+                .requestMatchers(HttpMethod.GET,
+                        "/",
+                        "/index.html",
+                        "/favicon.ico",
+                        "/assets/**",
+                        "/images/**",
+                        "/css/**",
+                        "/js/**",
+                        "/about",
+                        "/contact",
+                        "/login",
+                        "/register",
+                        "/student",
+                        "/student/dashboard",
+                        "/student/materials",
+                        "/student/timetable",
+                        "/student/profile",
+                        "/admin",
+                        "/admin/dashboard",
+                        "/admin/branches",
+                        "/admin/semesters",
+                        "/admin/subjects",
+                        "/admin/materials",
+                        "/admin/timetable",
+                        "/admin/students"
+                ).permitAll()
+
+                // Any other request (including unknown static files) returns 404 or requires auth
+                .anyRequest().permitAll()
             )
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")

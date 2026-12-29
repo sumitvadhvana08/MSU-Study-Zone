@@ -27,9 +27,9 @@ const STEPS = [
   },
   {
     number: '03',
-    title: 'View, download, and track',
+    title: 'View, download, and stay updated',
     description:
-      'Preview or download PDF, PPT, and PPTX files up to 20 MB, check your timetable, and mark syllabus units done.',
+      'Preview or download PDF, PPT, and PPTX files up to 20 MB and check your lecture timetable anytime.',
   },
 ];
 
@@ -37,7 +37,7 @@ const FAQS = [
   {
     question: 'Who can access study materials?',
     answer:
-      'Registered students can view subjects, materials, lecture timetables, and syllabus units matched to their selected branch and semester.',
+      'Registered students can view subjects, materials, and lecture timetables matched to their selected branch and semester.',
   },
   {
     question: 'What file types and sizes are supported?',
@@ -146,7 +146,7 @@ export default function LandingPage() {
               MSU Study Zone
             </h1>
             <p className="hero-banner-lead">
-              Study materials, lecture timetables, and syllabus tracking for engineering students at The Maharaja Sayajirao University of Baroda.
+              Study materials and lecture timetables for engineering students at The Maharaja Sayajirao University of Baroda.
             </p>
             <div className="hero-actions">
               {isAuthenticated ? (

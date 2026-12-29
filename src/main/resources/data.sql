@@ -47,23 +47,7 @@ INSERT INTO subjects (id, name, code, branch_id, semester_id) VALUES
 (6, 'Theory of Computation', 'CS403', 1, 2)
 ON CONFLICT DO NOTHING;
 
--- 5. Seed Syllabus Units
--- Units for CS301: Data Structures & Algorithms
-INSERT INTO syllabus_units (id, subject_id, unit_number, unit_title) VALUES
-(1, 1, 1, 'Introduction to Data Structures, Arrays and Linked Lists'),
-(2, 1, 2, 'Stacks, Queues, Deque and Recursion Techniques'),
-(3, 1, 3, 'Trees, Binary Search Trees, AVL Trees and Heaps'),
-(4, 1, 4, 'Graph Representations, BFS, DFS and Shortest Paths'),
-(5, 1, 5, 'Sorting, Searching Techniques and Hashing Mechanisms'),
--- Units for CS302: Database Management Systems
-(6, 2, 1, 'Database System Architecture and ER Data Modeling'),
-(7, 2, 2, 'Relational Model, Relational Algebra and Tuple Calculus'),
-(8, 2, 3, 'SQL DDL, DML, Complex Queries and Integrity Constraints'),
-(9, 2, 4, 'Functional Dependencies and Normalization (1NF to BCNF)'),
-(10, 2, 5, 'Transaction Management, ACID, Concurrency Control and Recovery')
-ON CONFLICT DO NOTHING;
-
--- 6. Seed Timetable for Semester 3 CSE (Branch 1, Semester 1)
+-- 5. Seed Timetable for Semester 3 CSE (Branch 1, Semester 1)
 INSERT INTO timetable (id, branch_id, semester_id, subject_id, day_of_week, lecture_date, start_time, end_time, classroom, faculty_name) VALUES
 (1, 1, 1, 1, 'MONDAY', NULL, '09:30:00', '10:30:00', 'Room 204', 'Dr. S. K. Sharma'),
 (2, 1, 1, 2, 'MONDAY', NULL, '10:30:00', '11:30:00', 'Room 204', 'Prof. N. V. Mehta'),
@@ -73,19 +57,10 @@ INSERT INTO timetable (id, branch_id, semester_id, subject_id, day_of_week, lect
 (6, 1, 1, 3, 'FRIDAY', NULL, '14:00:00', '15:00:00', 'Room 204', 'Dr. R. K. Joshi')
 ON CONFLICT DO NOTHING;
 
--- 7. Seed Student Progress for Rahul Patel (Student ID: 2)
-INSERT INTO student_progress (id, student_id, unit_id, completed, completed_at) VALUES
-(1, 2, 1, TRUE, CURRENT_TIMESTAMP),
-(2, 2, 2, TRUE, CURRENT_TIMESTAMP),
-(3, 2, 6, TRUE, CURRENT_TIMESTAMP)
-ON CONFLICT DO NOTHING;
-
--- 8. Sync PostgreSQL identity sequences after explicit ID inserts
+-- 6. Sync PostgreSQL identity sequences after explicit ID inserts
 SELECT setval(pg_get_serial_sequence('branches', 'id'), COALESCE((SELECT MAX(id) FROM branches), 1), (SELECT MAX(id) IS NOT NULL FROM branches));
 SELECT setval(pg_get_serial_sequence('semesters', 'id'), COALESCE((SELECT MAX(id) FROM semesters), 1), (SELECT MAX(id) IS NOT NULL FROM semesters));
 SELECT setval(pg_get_serial_sequence('users', 'id'), COALESCE((SELECT MAX(id) FROM users), 1), (SELECT MAX(id) IS NOT NULL FROM users));
 SELECT setval(pg_get_serial_sequence('subjects', 'id'), COALESCE((SELECT MAX(id) FROM subjects), 1), (SELECT MAX(id) IS NOT NULL FROM subjects));
 SELECT setval(pg_get_serial_sequence('study_materials', 'id'), COALESCE((SELECT MAX(id) FROM study_materials), 1), (SELECT MAX(id) IS NOT NULL FROM study_materials));
 SELECT setval(pg_get_serial_sequence('timetable', 'id'), COALESCE((SELECT MAX(id) FROM timetable), 1), (SELECT MAX(id) IS NOT NULL FROM timetable));
-SELECT setval(pg_get_serial_sequence('syllabus_units', 'id'), COALESCE((SELECT MAX(id) FROM syllabus_units), 1), (SELECT MAX(id) IS NOT NULL FROM syllabus_units));
-SELECT setval(pg_get_serial_sequence('student_progress', 'id'), COALESCE((SELECT MAX(id) FROM student_progress), 1), (SELECT MAX(id) IS NOT NULL FROM student_progress));

@@ -15,6 +15,8 @@ public interface TimetableRepository {
 
     List<TimetableEntry> findByBranchAndSemester(Long branchId, Long semesterId, DayOfWeek dayOfWeek);
 
+    List<TimetableEntry> findUpcomingByBranchAndSemester(Long branchId, Long semesterId, int limit);
+
     TimetableEntry save(TimetableEntry entry);
 
     void update(TimetableEntry entry);

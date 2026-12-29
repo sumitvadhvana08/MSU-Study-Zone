@@ -89,9 +89,6 @@ export default function StudentDashboard() {
     enrolledSubjects,
     recentMaterials,
     upcomingTimetable,
-    totalUnits,
-    completedUnits,
-    overallCompletionPercentage,
   } = dashboard;
 
   return (
@@ -121,11 +118,11 @@ export default function StudentDashboard() {
 
       <Alert type="danger" message={error} onClose={() => setError('')} />
 
-      <div className="summary-strip summary-strip-4" aria-label="Semester summary">
+      <div className="summary-strip summary-strip-3" aria-label="Semester summary">
         <div className="summary-cell">
-          <div className="summary-label">Scheduled lectures</div>
+          <div className="summary-label">Today&apos;s lectures</div>
           <div className="summary-value">{upcomingTimetable.length}</div>
-          <div className="summary-note">Today or upcoming</div>
+          <div className="summary-note">Scheduled today</div>
         </div>
         <div className="summary-cell">
           <div className="summary-label">Subjects</div>
@@ -137,20 +134,13 @@ export default function StudentDashboard() {
           <div className="summary-value">{recentMaterials.length}</div>
           <div className="summary-note">Latest uploads</div>
         </div>
-        <div className="summary-cell">
-          <div className="summary-label">Syllabus progress</div>
-          <div className="summary-value">{overallCompletionPercentage}%</div>
-          <div className="summary-note tabular">
-            {completedUnits} of {totalUnits} units
-          </div>
-        </div>
       </div>
 
-      {/* Priority 1: Today's / Upcoming Lectures */}
+      {/* Priority 1: Today's Lectures */}
       <section className="content-section" aria-labelledby="lectures-heading">
         <div className="section-header">
           <h2 id="lectures-heading" className="section-title">
-            Lectures
+            Today&apos;s lectures
           </h2>
           <Link to="/student/timetable" className="section-link">
             Full timetable
@@ -158,7 +148,7 @@ export default function StudentDashboard() {
         </div>
 
         {upcomingTimetable.length === 0 ? (
-          <div className="state-box">No lectures scheduled yet.</div>
+          <div className="state-box">No lectures scheduled for today.</div>
         ) : (
           <ul className="row-list">
             {upcomingTimetable.map((lec) => (
@@ -193,8 +183,8 @@ export default function StudentDashboard() {
             <h2 id="subjects-heading" className="section-title">
               Subjects
             </h2>
-            <Link to="/student/syllabus" className="section-link">
-              Syllabus checklist
+            <Link to="/student/materials" className="section-link">
+              Study library
             </Link>
           </div>
 
@@ -216,9 +206,6 @@ export default function StudentDashboard() {
                       className="btn btn-secondary btn-sm"
                     >
                       Materials
-                    </Link>
-                    <Link to="/student/syllabus" className="btn btn-secondary btn-sm">
-                      Syllabus
                     </Link>
                   </div>
                 </li>

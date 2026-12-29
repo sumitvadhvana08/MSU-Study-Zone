@@ -9,8 +9,5 @@ public record StudentDashboardResponse(
         UserResponse profile,
         List<SubjectResponse> enrolledSubjects,
         List<StudyMaterialResponse> recentMaterials,
-        List<TimetableResponse> upcomingTimetable,
-        int totalUnits,
-        int completedUnits,
-        double overallCompletionPercentage
+        List<TimetableResponse> upcomingTimetable
 ) {}
