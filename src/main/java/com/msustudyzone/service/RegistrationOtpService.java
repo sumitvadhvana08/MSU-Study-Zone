@@ -56,6 +56,7 @@ public class RegistrationOtpService {
     private final SemesterRepository semesterRepository;
     private final PasswordEncoder passwordEncoder;
     private final OtpRateLimiter rateLimiter;
+    private final BrevoEmailService brevoEmailService;
     private final JavaMailSender mailSender;
     private final String fromAddress;
     private final Clock clock;
@@ -69,6 +70,7 @@ public class RegistrationOtpService {
             SemesterRepository semesterRepository,
             PasswordEncoder passwordEncoder,
             OtpRateLimiter rateLimiter,
+            @Autowired(required = false) BrevoEmailService brevoEmailService,
             @Autowired(required = false) JavaMailSender mailSender,
             @Value("${app.mail.from:}") String fromAddress) {
         this(
@@ -78,6 +80,7 @@ public class RegistrationOtpService {
                 semesterRepository,
                 passwordEncoder,
                 rateLimiter,
+                brevoEmailService,
                 mailSender,
                 fromAddress,
                 Clock.systemUTC()
@@ -94,12 +97,38 @@ public class RegistrationOtpService {
             JavaMailSender mailSender,
             String fromAddress,
             Clock clock) {
+        this(
+                pendingRepository,
+                userRepository,
+                branchRepository,
+                semesterRepository,
+                passwordEncoder,
+                rateLimiter,
+                null,
+                mailSender,
+                fromAddress,
+                clock
+        );
+    }
+
+    public RegistrationOtpService(
+            PendingRegistrationRepository pendingRepository,
+            UserRepository userRepository,
+            BranchRepository branchRepository,
+            SemesterRepository semesterRepository,
+            PasswordEncoder passwordEncoder,
+            OtpRateLimiter rateLimiter,
+            BrevoEmailService brevoEmailService,
+            JavaMailSender mailSender,
+            String fromAddress,
+            Clock clock) {
         this.pendingRepository = pendingRepository;
         this.userRepository = userRepository;
         this.branchRepository = branchRepository;
         this.semesterRepository = semesterRepository;
         this.passwordEncoder = passwordEncoder;
         this.rateLimiter = rateLimiter;
+        this.brevoEmailService = brevoEmailService;
         this.mailSender = mailSender;
         this.fromAddress = fromAddress != null ? fromAddress.trim() : "";
         this.clock = clock;
@@ -276,10 +305,24 @@ public class RegistrationOtpService {
     }
 
     private void sendOtpEmail(String toEmail, String otp) {
+        String subject = "MSU Study Zone - Email Verification Code";
+        String body =
+                "Hello,\n\n"
+                + "Your 6-digit verification code for MSU Study Zone is:\n\n"
+                + "    " + otp + "\n\n"
+                + "This code expires in 10 minutes and can only be used once.\n"
+                + "If you did not request this account, you can safely ignore this email.";
+
+        // Prefer Brevo HTTPS API when BREVO_API_KEY is configured (required on hosts blocking SMTP)
+        if (brevoEmailService != null && brevoEmailService.isConfigured()) {
+            brevoEmailService.sendTextEmail(toEmail, subject, body);
+            return;
+        }
+
         if (mailSender == null) {
-            log.error("SMTP mail sender is not configured (missing MAIL_HOST)");
+            log.error("Email service is not configured (missing BREVO_API_KEY and MAIL_HOST)");
             throw new MailDeliveryException(
-                    "Email service is not configured. Please ask the administrator to set MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, and MAIL_FROM."
+                    "Email service is not configured. Please ask the administrator to set BREVO_API_KEY and MAIL_FROM."
             );
         }
 
@@ -289,14 +332,8 @@ public class RegistrationOtpService {
                 message.setFrom(fromAddress);
             }
             message.setTo(toEmail);
-            message.setSubject("MSU Study Zone - Email Verification Code");
-            message.setText(
-                    "Hello,\n\n"
-                    + "Your 6-digit verification code for MSU Study Zone is:\n\n"
-                    + "    " + otp + "\n\n"
-                    + "This code expires in 10 minutes and can only be used once.\n"
-                    + "If you did not request this account, you can safely ignore this email."
-            );
+            message.setSubject(subject);
+            message.setText(body);
             mailSender.send(message);
         } catch (MailException ex) {
             log.error("Failed to send verification email to {}: {}", toEmail, ex.getClass().getSimpleName());
