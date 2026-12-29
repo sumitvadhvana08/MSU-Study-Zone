@@ -10,7 +10,6 @@ import com.msustudyzone.exception.ResourceNotFoundException;
 import com.msustudyzone.model.DayOfWeek;
 import com.msustudyzone.model.User;
 import com.msustudyzone.repository.BranchRepository;
-import com.msustudyzone.repository.SemesterRepository;
 import com.msustudyzone.repository.StudentProgressRepository;
 import com.msustudyzone.repository.StudyMaterialRepository;
 import com.msustudyzone.repository.SubjectRepository;
@@ -36,7 +35,6 @@ public class DashboardServiceImpl implements DashboardService {
 
     private final UserRepository userRepository;
     private final BranchRepository branchRepository;
-    private final SemesterRepository semesterRepository;
     private final SubjectRepository subjectRepository;
     private final StudyMaterialRepository studyMaterialRepository;
     private final TimetableRepository timetableRepository;
@@ -45,7 +43,6 @@ public class DashboardServiceImpl implements DashboardService {
 
     public DashboardServiceImpl(UserRepository userRepository,
                                 BranchRepository branchRepository,
-                                SemesterRepository semesterRepository,
                                 SubjectRepository subjectRepository,
                                 StudyMaterialRepository studyMaterialRepository,
                                 TimetableRepository timetableRepository,
@@ -53,7 +50,6 @@ public class DashboardServiceImpl implements DashboardService {
                                 StudentProgressRepository studentProgressRepository) {
         this.userRepository = userRepository;
         this.branchRepository = branchRepository;
-        this.semesterRepository = semesterRepository;
         this.subjectRepository = subjectRepository;
         this.studyMaterialRepository = studyMaterialRepository;
         this.timetableRepository = timetableRepository;
@@ -125,10 +121,9 @@ public class DashboardServiceImpl implements DashboardService {
                 .map(SubjectResponse::fromSubject)
                 .toList();
 
-        // 2. Recent materials (top 5 for student's branch & semester)
-        List<StudyMaterialResponse> recentMaterials = studyMaterialRepository.findAll(branchId, semesterId, null, null, null)
+        // 2. Recent materials (top 5 for student's branch & semester directly in SQL)
+        List<StudyMaterialResponse> recentMaterials = studyMaterialRepository.findRecentByBranchAndSemester(branchId, semesterId, 5)
                 .stream()
-                .limit(5)
                 .map(StudyMaterialResponse::fromStudyMaterial)
                 .toList();
 
@@ -147,11 +142,11 @@ public class DashboardServiceImpl implements DashboardService {
                     .toList();
         }
 
-        // 4. Progress metrics
+        // 4. Progress metrics scoped to the student's current branch and semester
         int totalUnits = studentProgressRepository.countTotalUnitsForBranchAndSemester(branchId, semesterId);
-        int completedUnits = studentProgressRepository.countCompletedUnitsByStudent(studentId);
+        int completedUnits = studentProgressRepository.countCompletedUnitsForBranchAndSemester(studentId, branchId, semesterId);
 
-        double percentage = totalUnits > 0 ? ((double) completedUnits / totalUnits) * 100.0 : 0.0;
+        double percentage = totalUnits > 0 ? Math.min(100.0, ((double) completedUnits / totalUnits) * 100.0) : 0.0;
         percentage = Math.round(percentage * 10.0) / 10.0;
 
         log.debug("Compiled student dashboard for id: {} with {}% syllabus completion", studentId, percentage);

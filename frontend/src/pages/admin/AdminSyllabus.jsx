@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { request } from '../../api/client';
 import Alert from '../../components/Alert';
+import Modal from '../../components/Modal';
+import { PlusIcon, EditIcon, TrashIcon } from '../../components/Icons';
 
 export default function AdminSyllabus() {
   const [branches, setBranches] = useState([]);
@@ -14,9 +16,9 @@ export default function AdminSyllabus() {
   const [units, setUnits] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUnit, setEditingUnit] = useState(null);
   const [unitNumber, setUnitNumber] = useState(1);
@@ -56,36 +58,54 @@ export default function AdminSyllabus() {
   async function loadBranches() {
     try {
       const res = await request('/api/admin/branches');
-      if (res && res.data) {
+      if (res && Array.isArray(res.data)) {
         setBranches(res.data);
-        if (res.data.length > 0) setSelectedBranchId(res.data[0].id);
+        if (res.data.length > 0) setSelectedBranchId(String(res.data[0].id));
       }
     } catch (err) {
-      setError('Failed to load branches');
+      setError(err.message || 'Failed to load branches.');
     }
   }
 
   async function loadSemesters(branchId) {
     try {
       const res = await request(`/api/admin/semesters?branchId=${branchId}`);
-      if (res && res.data) {
-        setSemesters(res.data);
-        if (res.data.length > 0) setSelectedSemesterId(res.data[0].id);
+      const list = res && Array.isArray(res.data) ? res.data : [];
+      setSemesters(list);
+      if (list.length > 0) {
+        setSelectedSemesterId(String(list[0].id));
+      } else {
+        setSelectedSemesterId('');
+        setSubjects([]);
+        setSelectedSubjectId('');
+        setUnits([]);
       }
     } catch (err) {
       setSemesters([]);
+      setSelectedSemesterId('');
+      setSubjects([]);
+      setSelectedSubjectId('');
+      setUnits([]);
+      setError(err.message || 'Failed to load semesters.');
     }
   }
 
   async function loadSubjects(branchId, semesterId) {
     try {
       const res = await request(`/api/admin/subjects?branchId=${branchId}&semesterId=${semesterId}`);
-      if (res && res.data) {
-        setSubjects(res.data);
-        if (res.data.length > 0) setSelectedSubjectId(res.data[0].id);
+      const list = res && Array.isArray(res.data) ? res.data : [];
+      setSubjects(list);
+      if (list.length > 0) {
+        setSelectedSubjectId(String(list[0].id));
+      } else {
+        setSelectedSubjectId('');
+        setUnits([]);
       }
     } catch (err) {
       setSubjects([]);
+      setSelectedSubjectId('');
+      setUnits([]);
+      setError(err.message || 'Failed to load subjects.');
     }
   }
 
@@ -93,17 +113,18 @@ export default function AdminSyllabus() {
     try {
       setLoading(true);
       const res = await request(`/api/admin/syllabus/subjects/${subjectId}/units`);
-      if (res && res.data) {
+      if (res && Array.isArray(res.data)) {
         setUnits(res.data);
       }
     } catch (err) {
-      setError(err.message || 'Failed to load syllabus units');
+      setError(err.message || 'Failed to load syllabus units.');
     } finally {
       setLoading(false);
     }
   }
 
   function openCreateModal() {
+    setModalError('');
     setEditingUnit(null);
     setUnitNumber(units.length + 1);
     setUnitTitle('');
@@ -111,6 +132,7 @@ export default function AdminSyllabus() {
   }
 
   function openEditModal(unit) {
+    setModalError('');
     setEditingUnit(unit);
     setUnitNumber(unit.unitNumber);
     setUnitTitle(unit.unitTitle);
@@ -119,7 +141,7 @@ export default function AdminSyllabus() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setError('');
+    setModalError('');
     setSuccess('');
     setSubmitting(true);
 
@@ -133,7 +155,7 @@ export default function AdminSyllabus() {
             unitTitle,
           }),
         });
-        setSuccess(`Unit ${unitNumber} updated successfully`);
+        setSuccess(`Updated Unit ${unitNumber}.`);
       } else {
         await request('/api/admin/syllabus/units', {
           method: 'POST',
@@ -143,191 +165,219 @@ export default function AdminSyllabus() {
             unitTitle,
           }),
         });
-        setSuccess(`Unit ${unitNumber} added successfully`);
+        setSuccess(`Added Unit ${unitNumber}.`);
       }
 
       setIsModalOpen(false);
       await loadUnits(selectedSubjectId);
     } catch (err) {
-      setError(err.message || 'Operation failed');
+      setModalError(err.message || 'Operation failed.');
     } finally {
       setSubmitting(false);
     }
   }
 
   async function handleDelete(id, num) {
-    if (!window.confirm(`Are you sure you want to delete Unit ${num}? All student progress tracked for this unit will also be cleared!`)) {
+    if (!window.confirm(`Delete Unit ${num}? All student progress for this unit will also be cleared.`)) {
       return;
     }
 
     try {
+      setError('');
       await request(`/api/admin/syllabus/units/${id}`, { method: 'DELETE' });
-      setSuccess(`Unit ${num} deleted successfully`);
+      setSuccess(`Deleted Unit ${num}.`);
       await loadUnits(selectedSubjectId);
     } catch (err) {
-      setError(err.message || 'Failed to delete unit');
+      setError(err.message || 'Failed to delete unit.');
     }
   }
 
   return (
     <div>
-      <div className="page-header">
+      <header className="page-header">
         <div>
-          <h1 className="page-title">📝 Instructional Syllabus Units</h1>
-          <p className="page-subtitle">Configure unit modules and topics tracked across each academic course</p>
+          <h1 className="page-title">Syllabus units</h1>
+          <p className="page-subtitle">Define units tracked by students for each subject.</p>
         </div>
         <button
+          type="button"
           onClick={openCreateModal}
           disabled={!selectedSubjectId}
           className="btn btn-primary btn-sm"
         >
-          + Add Syllabus Unit
+          <PlusIcon size={15} />
+          <span>Add unit</span>
         </button>
-      </div>
+      </header>
 
       <Alert type="success" message={success} onClose={() => setSuccess('')} />
       <Alert type="danger" message={error} onClose={() => setError('')} />
 
-      {/* Selectors */}
-      <div className="card" style={{ marginBottom: '20px', padding: '16px 20px' }}>
-        <div className="form-row">
-          <div className="form-group" style={{ margin: 0 }}>
-            <label className="form-label">Branch</label>
-            <select
-              className="form-control"
-              value={selectedBranchId}
-              onChange={(e) => setSelectedBranchId(e.target.value)}
-            >
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
-          </div>
+      <div className="filter-bar filter-bar-3">
+        <div className="form-group">
+          <label htmlFor="syl-branch" className="form-label">
+            Branch
+          </label>
+          <select
+            id="syl-branch"
+            className="form-control"
+            value={selectedBranchId}
+            onChange={(e) => setSelectedBranchId(e.target.value)}
+          >
+            {branches.length === 0 && <option value="">No branches</option>}
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </div>
 
-          <div className="form-group" style={{ margin: 0 }}>
-            <label className="form-label">Semester</label>
-            <select
-              className="form-control"
-              value={selectedSemesterId}
-              onChange={(e) => setSelectedSemesterId(e.target.value)}
-              disabled={semesters.length === 0}
-            >
-              {semesters.map((s) => (
-                <option key={s.id} value={s.id}>Semester {s.semesterNumber}</option>
-              ))}
-            </select>
-          </div>
+        <div className="form-group">
+          <label htmlFor="syl-sem" className="form-label">
+            Semester
+          </label>
+          <select
+            id="syl-sem"
+            className="form-control"
+            value={selectedSemesterId}
+            onChange={(e) => setSelectedSemesterId(e.target.value)}
+            disabled={semesters.length === 0}
+          >
+            {semesters.length === 0 && <option value="">No semesters</option>}
+            {semesters.map((s) => (
+              <option key={s.id} value={s.id}>
+                Semester {s.semesterNumber}
+              </option>
+            ))}
+          </select>
+        </div>
 
-          <div className="form-group" style={{ margin: 0 }}>
-            <label className="form-label">Subject</label>
-            <select
-              className="form-control"
-              value={selectedSubjectId}
-              onChange={(e) => setSelectedSubjectId(e.target.value)}
-              disabled={subjects.length === 0}
-            >
-              {subjects.map((sub) => (
-                <option key={sub.id} value={sub.id}>{sub.code} - {sub.name}</option>
-              ))}
-            </select>
-          </div>
+        <div className="form-group">
+          <label htmlFor="syl-sub" className="form-label">
+            Subject
+          </label>
+          <select
+            id="syl-sub"
+            className="form-control"
+            value={selectedSubjectId}
+            onChange={(e) => setSelectedSubjectId(e.target.value)}
+            disabled={subjects.length === 0}
+          >
+            {subjects.length === 0 && <option value="">No subjects</option>}
+            {subjects.map((sub) => (
+              <option key={sub.id} value={sub.id}>
+                {sub.code} — {sub.name}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Loading syllabus units...</div>
+        <div className="state-box" role="status">
+          Loading syllabus units...
+        </div>
+      ) : units.length === 0 ? (
+        <div className="state-box">
+          <div className="state-title">No syllabus units yet</div>
+          <p>Use Add unit to add topics for the selected subject.</p>
+        </div>
       ) : (
-        <div className="table-responsive">
-          <table className="table">
+        <div className="table-wrap">
+          <table className="data-table">
             <thead>
               <tr>
-                <th style={{ width: '60px' }}>ID</th>
-                <th style={{ width: '120px' }}>Unit #</th>
-                <th>Unit Title / Instructional Modules</th>
-                <th>Subject</th>
-                <th style={{ width: '160px', textAlign: 'right' }}>Actions</th>
+                <th scope="col">ID</th>
+                <th scope="col">Unit</th>
+                <th scope="col">Title</th>
+                <th scope="col">Subject</th>
+                <th scope="col" className="cell-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {units.length === 0 ? (
-                <tr>
-                  <td colSpan="5" style={{ textAlign: 'center', padding: '30px', color: '#94a3b8' }}>
-                    No syllabus units found for this subject. Click "+ Add Syllabus Unit" to create one.
+              {units.map((u) => (
+                <tr key={u.id}>
+                  <td className="tabular cell-nowrap">#{u.id}</td>
+                  <td className="cell-nowrap">
+                    <span className="tag tag-code">Unit {u.unitNumber}</span>
+                  </td>
+                  <td className="cell-primary">{u.unitTitle}</td>
+                  <td className="tabular cell-nowrap">{u.subjectCode}</td>
+                  <td className="cell-actions">
+                    <div className="action-group">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(u)}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        <EditIcon size={14} />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(u.id, u.unitNumber)}
+                        className="btn btn-danger btn-sm"
+                      >
+                        <TrashIcon size={14} />
+                        <span>Delete</span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
-              ) : (
-                units.map((u) => (
-                  <tr key={u.id}>
-                    <td>#{u.id}</td>
-                    <td><span className="badge badge-primary">Unit {u.unitNumber}</span></td>
-                    <td style={{ fontWeight: 600, color: '#0b3c5d' }}>{u.unitTitle}</td>
-                    <td>{u.subjectCode}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: '8px' }}>
-                        <button onClick={() => openEditModal(u)} className="btn btn-secondary btn-sm">
-                          Edit
-                        </button>
-                        <button onClick={() => handleDelete(u.id, u.unitNumber)} className="btn btn-danger btn-sm">
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
         </div>
       )}
 
-      {/* Modal Dialog */}
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h3 style={{ margin: 0, color: '#0b3c5d' }}>
-                {editingUnit ? 'Edit Syllabus Unit' : 'Add New Syllabus Unit'}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="modal-close">×</button>
-            </div>
-
-            <form onSubmit={handleSubmit}>
-              <div className="form-group">
-                <label className="form-label">Unit Number</label>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  className="form-control"
-                  value={unitNumber}
-                  onChange={(e) => setUnitNumber(e.target.value)}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Unit Title / Description</label>
-                <input
-                  type="text"
-                  required
-                  className="form-control"
-                  placeholder="e.g. Graph Algorithms, Shortest Path and BFS/DFS"
-                  value={unitTitle}
-                  onChange={(e) => setUnitTitle(e.target.value)}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
-                <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary">
-                  Cancel
-                </button>
-                <button type="submit" disabled={submitting} className="btn btn-primary">
-                  {submitting ? 'Saving...' : editingUnit ? 'Update Unit' : 'Create Unit'}
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={isModalOpen}
+        title={editingUnit ? 'Edit syllabus unit' : 'Add syllabus unit'}
+        onClose={() => setIsModalOpen(false)}
+      >
+        <Alert type="danger" message={modalError} onClose={() => setModalError('')} />
+        <form onSubmit={handleSubmit}>
+          <div className="form-group">
+            <label htmlFor="unit-number" className="form-label">
+              Unit number
+            </label>
+            <input
+              id="unit-number"
+              type="number"
+              min="1"
+              required
+              className="form-control tabular"
+              value={unitNumber}
+              onChange={(e) => setUnitNumber(e.target.value)}
+            />
           </div>
-        </div>
-      )}
+
+          <div className="form-group">
+            <label htmlFor="unit-title" className="form-label">
+              Unit title
+            </label>
+            <input
+              id="unit-title"
+              type="text"
+              required
+              className="form-control"
+              placeholder="e.g. Graph algorithms, BFS, and DFS"
+              value={unitTitle}
+              onChange={(e) => setUnitTitle(e.target.value)}
+            />
+          </div>
+
+          <div className="modal-actions">
+            <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" disabled={submitting} className="btn btn-primary">
+              {submitting ? 'Saving...' : editingUnit ? 'Save changes' : 'Create unit'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

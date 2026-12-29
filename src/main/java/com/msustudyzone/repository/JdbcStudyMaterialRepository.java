@@ -94,6 +94,16 @@ public class JdbcStudyMaterialRepository implements StudyMaterialRepository {
     }
 
     @Override
+    public List<StudyMaterial> findRecentByBranchAndSemester(Long branchId, Long semesterId, int limit) {
+        String sql = SELECT_BASE + """
+                WHERE sub.branch_id = ? AND sub.semester_id = ?
+                ORDER BY sm.uploaded_at DESC
+                LIMIT ?
+                """;
+        return jdbcTemplate.query(sql, rowMapper, branchId, semesterId, limit);
+    }
+
+    @Override
     public StudyMaterial save(StudyMaterial material) {
         String sql = """
                 INSERT INTO study_materials (title, description, subject_id, file_name, stored_file_path, file_size, uploaded_by, material_type)

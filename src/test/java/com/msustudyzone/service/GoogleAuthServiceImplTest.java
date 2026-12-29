@@ -179,4 +179,44 @@ class GoogleAuthServiceImplTest {
         verify(securityContextRepository).saveContext(any(), any(), any());
         mockServer.verify();
     }
+
+    @Test
+    @DisplayName("Should preserve LOCAL authProvider when linking an existing local account")
+    void shouldPreserveLocalAuthProviderOnLink() {
+        String body = """
+                {
+                  "sub": "google-sub-local",
+                  "email": "local@example.com",
+                  "name": "Local Student",
+                  "picture": "https://example.com/pic.png",
+                  "email_verified": true,
+                  "aud": "expected-client-id.apps.googleusercontent.com"
+                }
+                """;
+        mockServer.expect(requestTo("https://oauth2.googleapis.com/tokeninfo?id_token=tok-link"))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        User local = new User();
+        local.setId(9L);
+        local.setFullName("Local Student");
+        local.setEmail("local@example.com");
+        local.setPasswordHash("hashed");
+        local.setRole(Role.STUDENT);
+        local.setActive(true);
+        local.setAuthProvider("LOCAL");
+
+        when(userRepository.findByGoogleId("google-sub-local")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("local@example.com")).thenReturn(Optional.of(local));
+        when(userRepository.findById(9L)).thenReturn(Optional.of(local));
+
+        UserResponse response = service.authenticateGoogleUser(
+                new GoogleLoginRequest("tok-link", null, null),
+                new MockHttpServletRequest(),
+                new MockHttpServletResponse()
+        );
+
+        assertEquals("LOCAL", response.authProvider());
+        verify(userRepository).updateGoogleDetails(9L, "google-sub-local", "https://example.com/pic.png", "LOCAL");
+        mockServer.verify();
+    }
 }

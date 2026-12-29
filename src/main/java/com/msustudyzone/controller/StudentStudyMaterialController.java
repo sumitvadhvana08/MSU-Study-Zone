@@ -62,9 +62,10 @@ public class StudentStudyMaterialController {
         Resource resource = studyMaterialService.downloadMaterial(id);
         MediaType mediaType = FileValidationUtil.determineMediaType(material.getFileName());
 
+        String safeName = FileValidationUtil.sanitizeFileName(material.getFileName());
         return ResponseEntity.ok()
                 .contentType(mediaType)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + material.getFileName() + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + safeName + "\"")
                 .body(resource);
     }
 
@@ -77,9 +78,10 @@ public class StudentStudyMaterialController {
         Resource resource = studyMaterialService.downloadMaterial(id);
         MediaType mediaType = FileValidationUtil.determineMediaType(material.getFileName());
 
+        String safeName = FileValidationUtil.sanitizeFileName(material.getFileName());
         return ResponseEntity.ok()
                 .contentType(mediaType)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + material.getFileName() + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + safeName + "\"")
                 .body(resource);
     }
 }

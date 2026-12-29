@@ -76,8 +76,9 @@ public class FileSystemStorageService implements StorageService {
 
         try (InputStream inputStream = file.getInputStream()) {
             Files.copy(inputStream, destination, StandardCopyOption.REPLACE_EXISTING);
-            log.info("Stored file successfully: {}", destination);
-            return destination.toString();
+            log.info("Stored file successfully: {}", storedFilename);
+            // Store relative filename only for portability across directories/machines
+            return storedFilename;
         } catch (IOException e) {
             throw new IllegalStateException("Failed to store file: " + e.getMessage(), e);
         }
@@ -86,7 +87,7 @@ public class FileSystemStorageService implements StorageService {
     @Override
     public Resource loadAsResource(String storedFilePath) {
         try {
-            Path file = Paths.get(storedFilePath).normalize();
+            Path file = resolveStoredPath(storedFilePath);
 
             // Ensure file path remains within storage boundary
             if (!file.startsWith(this.rootLocation)) {
@@ -111,11 +112,11 @@ public class FileSystemStorageService implements StorageService {
         }
 
         try {
-            Path file = Paths.get(storedFilePath).normalize();
+            Path file = resolveStoredPath(storedFilePath);
             if (file.startsWith(this.rootLocation)) {
                 boolean deleted = Files.deleteIfExists(file);
                 if (deleted) {
-                    log.info("Deleted physical file from storage: {}", file);
+                    log.info("Deleted physical file from storage: {}", file.getFileName());
                 }
             } else {
                 log.warn("Attempted to delete file outside storage boundary: {}", storedFilePath);
@@ -123,5 +124,17 @@ public class FileSystemStorageService implements StorageService {
         } catch (IOException e) {
             log.error("Failed to delete physical file {}: {}", storedFilePath, e.getMessage());
         }
+    }
+
+    private Path resolveStoredPath(String storedFilePath) {
+        if (storedFilePath == null || storedFilePath.isBlank()) {
+            throw new BadRequestException("Access denied: invalid file path reference");
+        }
+        Path candidate = Paths.get(storedFilePath);
+        // Support both new relative filenames and legacy absolute paths inside rootLocation
+        if (!candidate.isAbsolute()) {
+            return this.rootLocation.resolve(candidate).normalize();
+        }
+        return candidate.normalize();
     }
 }

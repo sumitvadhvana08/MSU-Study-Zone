@@ -15,5 +15,7 @@ public interface StudentProgressRepository {
 
     int countCompletedUnitsByStudent(Long studentId);
 
+    int countCompletedUnitsForBranchAndSemester(Long studentId, Long branchId, Long semesterId);
+
     int countTotalUnitsForBranchAndSemester(Long branchId, Long semesterId);
 }

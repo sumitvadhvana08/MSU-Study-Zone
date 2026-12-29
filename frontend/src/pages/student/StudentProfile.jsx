@@ -7,13 +7,12 @@ export default function StudentProfile() {
   const { user, refreshUser } = useAuth();
 
   const [fullName, setFullName] = useState(user?.fullName || '');
-  const [branchId, setBranchId] = useState(user?.branchId || '');
-  const [semesterId, setSemesterId] = useState(user?.semesterId || '');
+  const [branchId, setBranchId] = useState(user?.branchId ? String(user.branchId) : '');
+  const [semesterId, setSemesterId] = useState(user?.semesterId ? String(user.semesterId) : '');
 
   const [branches, setBranches] = useState([]);
   const [semesters, setSemesters] = useState([]);
 
-  // Password fields
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
 
@@ -26,34 +25,45 @@ export default function StudentProfile() {
   const [savingPwd, setSavingPwd] = useState(false);
 
   useEffect(() => {
+    setFullName(user?.fullName || '');
+    setBranchId(user?.branchId ? String(user.branchId) : '');
+    setSemesterId(user?.semesterId ? String(user.semesterId) : '');
+  }, [user]);
+
+  useEffect(() => {
     loadBranches();
   }, []);
 
   useEffect(() => {
     if (branchId) {
       loadSemesters(branchId);
+    } else {
+      setSemesters([]);
     }
   }, [branchId]);
 
   async function loadBranches() {
     try {
       const res = await request('/api/public/branches');
-      if (res && res.data) {
+      if (res && Array.isArray(res.data)) {
         setBranches(res.data);
       }
     } catch (err) {
-      console.error(err);
+      setProfileError(err.message || 'Failed to load academic branches.');
     }
   }
 
   async function loadSemesters(bId) {
     try {
       const res = await request(`/api/public/branches/${bId}/semesters`);
-      if (res && res.data) {
+      if (res && Array.isArray(res.data)) {
         setSemesters(res.data);
+      } else {
+        setSemesters([]);
       }
     } catch (err) {
-      console.error(err);
+      setSemesters([]);
+      setProfileError(err.message || 'Failed to load semesters for the selected branch.');
     }
   }
 
@@ -72,10 +82,10 @@ export default function StudentProfile() {
           semesterId: Number(semesterId),
         }),
       });
-      setProfileMsg('Profile updated successfully!');
+      setProfileMsg('Profile saved.');
       await refreshUser();
     } catch (err) {
-      setProfileError(err.message || 'Failed to update profile');
+      setProfileError(err.message || 'Failed to update profile.');
     } finally {
       setSavingProfile(false);
     }
@@ -92,11 +102,11 @@ export default function StudentProfile() {
         method: 'PUT',
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-      setPwdMsg('Password updated successfully!');
+      setPwdMsg('Password updated.');
       setCurrentPassword('');
       setNewPassword('');
     } catch (err) {
-      setPwdError(err.message || 'Failed to change password');
+      setPwdError(err.message || 'Failed to change password.');
     } finally {
       setSavingPwd(false);
     }
@@ -104,41 +114,42 @@ export default function StudentProfile() {
 
   return (
     <div>
-      <div className="page-header">
+      <header className="page-header">
         <div>
-          <h1 className="page-title">👤 Student Profile & Settings</h1>
-          <p className="page-subtitle">Manage your personal details, academic department, and account security</p>
+          <h1 className="page-title">Profile</h1>
+          <p className="page-subtitle">Manage your name, branch, semester, and sign-in password.</p>
         </div>
-      </div>
+      </header>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '24px' }}>
-        
-        {/* Profile Card */}
-        <div className="card">
-          <h2 className="card-title">Academic Profile</h2>
+      <div className="split-grid">
+        <section className="paper-panel">
+          <h2 className="panel-title">Academic details</h2>
+
           {user?.pictureUrl && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '20px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div className="profile-identity">
               <img
                 src={user.pictureUrl}
                 alt={user.fullName}
                 referrerPolicy="no-referrer"
-                style={{ width: '56px', height: '56px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #0b3c5d' }}
+                className="profile-avatar"
               />
               <div>
-                <div style={{ fontWeight: 600, color: '#0b3c5d', fontSize: '0.95rem' }}>{user.fullName}</div>
-                <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                  Authenticated via <strong style={{ color: '#16a34a' }}>Google Account</strong>
-                </div>
+                <div className="cell-primary">{user.fullName}</div>
+                <div className="cell-secondary">Signed in via Google</div>
               </div>
             </div>
           )}
-          <Alert type="success" message={profileMsg} />
+
+          <Alert type="success" message={profileMsg} onClose={() => setProfileMsg('')} />
           <Alert type="danger" message={profileError} onClose={() => setProfileError('')} />
 
           <form onSubmit={handleProfileSubmit}>
             <div className="form-group">
-              <label className="form-label">Full Name</label>
+              <label htmlFor="prof-name" className="form-label">
+                Full name
+              </label>
               <input
+                id="prof-name"
                 type="text"
                 required
                 className="form-control"
@@ -148,20 +159,25 @@ export default function StudentProfile() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Email Address (Registered)</label>
+              <label htmlFor="prof-email" className="form-label">
+                Email address
+              </label>
               <input
+                id="prof-email"
                 type="email"
                 disabled
                 className="form-control"
                 value={user?.email || ''}
-                style={{ background: '#f1f5f9', cursor: 'not-allowed' }}
               />
-              <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Email cannot be changed after registration.</span>
+              <span className="form-hint">Email cannot be changed after registration.</span>
             </div>
 
             <div className="form-group">
-              <label className="form-label">Branch / Department</label>
+              <label htmlFor="prof-branch" className="form-label">
+                Branch
+              </label>
               <select
+                id="prof-branch"
                 className="form-control"
                 value={branchId}
                 onChange={(e) => {
@@ -170,7 +186,7 @@ export default function StudentProfile() {
                 }}
                 required
               >
-                <option value="">Select Branch</option>
+                <option value="">Select branch</option>
                 {branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -180,15 +196,18 @@ export default function StudentProfile() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Semester</label>
+              <label htmlFor="prof-semester" className="form-label">
+                Semester
+              </label>
               <select
+                id="prof-semester"
                 className="form-control"
                 value={semesterId}
                 onChange={(e) => setSemesterId(e.target.value)}
                 required
                 disabled={semesters.length === 0}
               >
-                <option value="">Select Semester</option>
+                <option value="">Select semester</option>
                 {semesters.map((s) => (
                   <option key={s.id} value={s.id}>
                     Semester {s.semesterNumber}
@@ -197,49 +216,65 @@ export default function StudentProfile() {
               </select>
             </div>
 
-            <button type="submit" disabled={savingProfile} className="btn btn-primary" style={{ marginTop: '8px' }}>
-              {savingProfile ? 'Saving Changes...' : 'Save Profile Changes'}
+            <button type="submit" disabled={savingProfile} className="btn btn-primary">
+              {savingProfile ? 'Saving...' : 'Save changes'}
             </button>
           </form>
-        </div>
+        </section>
 
-        {/* Change Password Card */}
-        <div className="card">
-          <h2 className="card-title">Security & Password</h2>
-          <Alert type="success" message={pwdMsg} />
-          <Alert type="danger" message={pwdError} onClose={() => setPwdError('')} />
+        <section className="paper-panel">
+          <h2 className="panel-title">Password</h2>
 
-          <form onSubmit={handlePasswordSubmit}>
-            <div className="form-group">
-              <label className="form-label">Current Password</label>
-              <input
-                type="password"
-                required
-                className="form-control"
-                placeholder="••••••••"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-              />
-            </div>
+          {user?.authProvider === 'GOOGLE' ? (
+            <p className="muted-text">
+              You signed in with your Google account. Password management is handled by Google, so no separate MSU Study Zone password is set.
+            </p>
+          ) : (
+            <>
+              <Alert type="success" message={pwdMsg} onClose={() => setPwdMsg('')} />
+              <Alert type="danger" message={pwdError} onClose={() => setPwdError('')} />
 
-            <div className="form-group">
-              <label className="form-label">New Password (Min 6 characters)</label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                className="form-control"
-                placeholder="••••••••"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-              />
-            </div>
+              <form onSubmit={handlePasswordSubmit}>
+                <div className="form-group">
+                  <label htmlFor="pwd-current" className="form-label">
+                    Current password
+                  </label>
+                  <input
+                    id="pwd-current"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    className="form-control"
+                    placeholder="Enter current password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
+                </div>
 
-            <button type="submit" disabled={savingPwd} className="btn btn-secondary" style={{ marginTop: '8px' }}>
-              {savingPwd ? 'Updating Password...' : 'Update Password'}
-            </button>
-          </form>
-        </div>
+                <div className="form-group">
+                  <label htmlFor="pwd-new" className="form-label">
+                    New password
+                  </label>
+                  <input
+                    id="pwd-new"
+                    type="password"
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    className="form-control"
+                    placeholder="Min 6 characters"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                </div>
+
+                <button type="submit" disabled={savingPwd} className="btn btn-secondary">
+                  {savingPwd ? 'Updating...' : 'Update password'}
+                </button>
+              </form>
+            </>
+          )}
+        </section>
       </div>
     </div>
   );

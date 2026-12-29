@@ -123,11 +123,19 @@ MSU Study Zone 1.0/
 │   │       └── static/                   # Legacy unused assets (css/style.css, js/api.js stub)
 │   └── test/java/com/msustudyzone/
 │       ├── MSUStudyZoneApplicationTests.java    # Checks @SpringBootApplication annotation
+│       ├── config/
+│       │   └── EnvConfigImportTest.java         # Verifies optional .env import & properties parsing
+│       ├── controller/
+│       │   └── ControllerBehaviorTest.java      # MockMvc tests for /api/public/branches (200/503) & admin student guard
+│       ├── exception/
+│       │   └── GlobalExceptionHandlerTest.java  # Tests 503/409/413 error responses & credential redaction
 │       ├── service/
-│       │   ├── GoogleAuthServiceImplTest.java   # Tests Google aud & email_verified rejection (mocked)
+│       │   ├── DashboardServiceImplTest.java    # Tests scoped progress % & SQL-limited recent materials
+│       │   ├── FileSystemStorageServiceTest.java# Tests relative path storage & legacy absolute path reads
+│       │   ├── GoogleAuthServiceImplTest.java   # Tests Google aud, email_verified, and LOCAL provider link preservation
 │       │   ├── StudyMaterialServiceImplTest.java# Tests branch/semester checks on getMaterialById
 │       │   └── SupabaseStorageServiceTest.java  # Tests private bucket HTTP calls & path rules (loopback mock)
-│       └── util/FileValidationUtilTest.java     # Unit tests for PDF/PPT/PPTX validation & filename cleanup
+│       └── util/FileValidationUtilTest.java     # Unit tests for PDF/PPT/PPTX OOXML validation & filename cleanup
 └── frontend/
     ├── package.json                      # React 18, React Router 6, Vite 5 scripts and dependencies
     ├── package-lock.json                 # Locked frontend dependencies
@@ -305,7 +313,7 @@ Defined in `frontend/src/App.jsx` using `ProtectedRoute.jsx`.
 | `/student/dashboard` | `frontend/src/pages/student/StudentDashboard.jsx` | `STUDENT` | Stats, schedule, materials, subjects |
 | `/student/materials` | `frontend/src/pages/student/StudyMaterials.jsx` | `STUDENT` | 3-tier material browser |
 | `/student/timetable` | `frontend/src/pages/student/Timetable.jsx` | `STUDENT` | Weekly lecture schedule |
-| `/student/syllabus` | Redirect → `/student/materials` | `STUDENT` | `SyllabusTracker.jsx` is imported in `App.jsx` but NOT rendered |
+| `/student/syllabus` | `frontend/src/pages/student/SyllabusTracker.jsx` | `STUDENT` | Re-enabled syllabus progress checklist |
 | `/student/profile` | `frontend/src/pages/student/StudentProfile.jsx` | `STUDENT` | Profile edit + password change |
 | `/admin` | Redirect → `/admin/dashboard` | `ADMIN` | Protected by `ProtectedRoute requiredRole="ADMIN"` |
 | `/admin/dashboard` | `frontend/src/pages/admin/AdminDashboard.jsx` | `ADMIN` | 6 counters + recent feeds |
@@ -470,9 +478,8 @@ Defined mainly in `frontend/src/index.css` plus inline styles in components and 
   * `Alert.jsx` — dismissible `alert-danger` / `alert-success` box
 * **Reusable CSS classes (`index.css`):** `.card`, `.stats-grid`, `.stat-card`, `.btn` (primary/secondary/success/danger/sm), `.form-group`, `.form-control`, `.form-row`, `.table-responsive`, `.table`, `.badge`, `.progress-container`, `.progress-bar`, `.modal-overlay`, `.modal-content`, `.material-tabs-container`, `.material-tab-btn`, `.material-card-modern`, `.btn-action-view`, `.btn-action-download`.
 * **Mobile responsiveness:**
-  * One breakpoint exists in `index.css` (`@media (max-width: 900px)`), stacking `.main-content-wrapper` into a column and reducing `.main-area` padding.
+  * Breakpoints at `900px` and `600px` in `index.css` stack the layout, turn `.app-sidebar` into a full-width horizontally scrollable bar, wrap `.app-navbar`, hide the long subtitle on phones, tighten card/modal padding, and use `minmax(min(100%, ...), 1fr)` grids (`.grid-two`, `.cards-grid`, `.stats-grid`) to prevent horizontal overflow.
   * Tables use `.table-responsive` (`overflow-x: auto`) and category tabs scroll horizontally.
-  * Several layout spots do **not** adapt cleanly to narrow phones (see Section 11).
 
 ---
 
@@ -491,6 +498,9 @@ See `.env.example` (backend) and `frontend/.env.example` (frontend).
 * `SQL_INIT_MODE` (default `never`; set `always` only for fresh local dev)
 * `SQL_INIT_CONTINUE_ON_ERROR` (default `false`)
 * `GOOGLE_CLIENT_ID` (default empty; required for backend Google Sign-In verification)
+* `CORS_ALLOWED_ORIGINS` (comma-separated origins; defaults to localhost/127.0.0.1 ports `5173`/`3000`)
+* `SESSION_COOKIE_SAME_SITE` (default `strict`; use `none` for cross-origin HTTPS hosting)
+* `SESSION_COOKIE_SECURE` (default `false`; set `true` for HTTPS hosting)
 * `STORAGE_PROVIDER` (`local` default for dev; set `supabase` for live)
 * `UPLOAD_DIR` (default `./uploads/materials`, used only when `STORAGE_PROVIDER=local`)
 * `SUPABASE_URL` (backend only, required when `STORAGE_PROVIDER=supabase`)
@@ -501,10 +511,11 @@ See `.env.example` (backend) and `frontend/.env.example` (frontend).
 * `VITE_GOOGLE_CLIENT_ID`
 
 ### Run Locally
-1. **Database:** Have a PostgreSQL (or Supabase) database ready and set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+1. **Database:** Have a PostgreSQL (or Supabase) database ready and set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` in root `.env` (auto-loaded by Spring Boot via `spring.config.import=optional:file:.env[.properties]`).
+   * `DB_URL` **must** start with `jdbc:postgresql://` (do **not** use `postgresql://` or embed `user:pass@`).
    * For a fresh local DB with sample data, set `SQL_INIT_MODE=always` on first boot (runs `schema.sql` + `data.sql`).
-   * For Supabase **Session pooler** (port `5432`): include `?sslmode=require`.
-   * For Supabase **Transaction pooler** (port `6543`): include `?sslmode=require&prepareThreshold=0`.
+   * For Supabase **Session pooler** (port `5432`): `jdbc:postgresql://<pooler-host>:5432/postgres?sslmode=require`.
+   * For Supabase **Transaction pooler** (port `6543`): `jdbc:postgresql://<pooler-host>:6543/postgres?sslmode=require&prepareThreshold=0`.
 2. **Google Sign-In (optional locally):** Set `GOOGLE_CLIENT_ID` in your backend shell/IDE run config (PowerShell: `$env:GOOGLE_CLIENT_ID="your-client-id"`) and `VITE_GOOGLE_CLIENT_ID` in `frontend/.env`.
 3. **Backend:** From the project root:
    ```text
@@ -520,7 +531,7 @@ See `.env.example` (backend) and `frontend/.env.example` (frontend).
    (Runs on `http://localhost:5173`, proxying `/api` to `http://localhost:8080`.)
 
 ### Build
-* **Backend:** `mvn package` or `mvn test` (all **24** offline unit tests pass). Note: `pom.xml` has no Maven wrapper (`mvnw`), so Maven must be installed locally.
+* **Backend:** `mvn package` or `mvn test` (all **41** offline tests pass across 11 test classes). Note: `pom.xml` has no Maven wrapper (`mvnw`), so Maven must be installed locally.
 * **Frontend:** `cd frontend && npm run build` (outputs to `frontend/dist/`). Preview with `npm run preview`.
 
 ### Live Setup (New Empty Supabase Project)
@@ -536,58 +547,29 @@ Hosting platform is **Not confirmed** (no `Dockerfile`, `Procfile`, `render.yaml
    WHERE email = '<your-admin-email>';
    ```
 6. Log in as admin and upload study materials from `/admin/materials`.
-7. Before production launch, also update CORS allowed origins in `SecurityConfig.java` and review session cookie settings (`SameSite=Strict` and `Secure` flag for HTTPS).
+7. Before production launch, set `CORS_ALLOWED_ORIGINS`, `SESSION_COOKIE_SAME_SITE`, and `SESSION_COOKIE_SECURE` environment variables for your deployed frontend domain and HTTPS.
 
 ---
 
 ## 11. Current Problems
 
-Only remaining open issues are listed here.
+Only remaining open issues / limitations are listed here.
 
 ### Medium
-1. **Half-disabled Student Syllabus Tracker (`App.jsx`, `StudentDashboard.jsx`, `Sidebar.jsx`, `SyllabusTracker.jsx`):** `/student/syllabus` redirects to `/student/materials`, `Sidebar.jsx` hides it, and `StudentDashboard.jsx` ignores progress stats it destructures — yet `StudentDashboard.jsx` still renders a **Syllabus** button linking to `/student/syllabus`, and `SyllabusTracker.jsx` is still imported in `App.jsx`.
-2. **Bug in `DashboardServiceImpl` progress calculation (`DashboardServiceImpl.java`):** `countCompletedUnitsByStudent(studentId)` counts completed units across *all* branches/semesters. If a student changes branch or semester in their profile, `overallCompletionPercentage` can exceed 100%.
-3. **Missing branch/semester validation on registration & profile update (`UserServiceImpl.java`, `GoogleAuthServiceImpl.java`):** Neither checks that `branchId`/`semesterId` exist or that the semester belongs to the chosen branch.
-4. **CORS & session cookies are localhost/same-site only (`SecurityConfig.java`, `application.properties`):** Allowed CORS origins only list `localhost`/`127.0.0.1` ports `5173`/`3000`, `same-site=strict` blocks cookies across separate frontend/backend domains, and `server.servlet.session.cookie.secure` is not set for HTTPS.
-5. **Local disk storage mode uses absolute paths (`FileSystemStorageService.java`):** Only affects `STORAGE_PROVIDER=local` (dev mode). Live deployments should use `STORAGE_PROVIDER=supabase`.
-6. **Admin UI bugs (`AdminSubjects.jsx`, `AdminMaterials.jsx`, `AdminSyllabus.jsx`):**
-    * `AdminSubjects.jsx`: Editing while "All Semesters" is selected sends `semesterId: 0`; edit modal has no branch/semester dropdowns.
-    * `AdminMaterials.jsx`: Both Upload and Edit modals depend on the filter bar having the target branch/semester selected, otherwise the subject dropdown is empty.
-    * `AdminSyllabus.jsx`: Switching to a branch with 0 semesters (or semester with 0 subjects) does not clear the previously selected ID.
-7. **Google Sign-In new users start without branch/semester (`LoginPage.jsx`, `GoogleAuthServiceImpl.java`):** `LoginPage.jsx` never passes `branchId`/`semesterId` to `/api/auth/google`, so new Google students cannot view timetable or materials until they manually update their profile.
-8. **Weak PPT/PPTX validation (`FileValidationUtil.java`):** Accepts `application/octet-stream` for `.ppt`/`.pptx` and only checks the 4-byte ZIP header (`PK..`) for `.pptx`, so any renamed `.zip` file can pass validation.
-9. **Auth controller gaps (`AdminStudentController.java`, `AuthController.java`, `SecurityConfig.java`):**
-    * `GET /api/admin/students/{id}` does not verify `role == STUDENT`, so it can return `ADMIN` records.
-    * `/api/auth/login`, `/api/auth/google`, `/api/auth/logout` bypass CSRF (login/logout CSRF risk).
-    * `SecurityConfig.java` logout filter handles `POST /api/auth/logout`, making `AuthController.logout()` unreachable.
-10. **Mobile responsiveness gaps (`Sidebar.jsx`, `Navbar.jsx`, `index.css`, dashboard/profile/materials pages):** `Sidebar` keeps inline `width: '260px'` when stacked below `900px`; `Navbar` does not wrap on small screens; `minmax(330px/350px/360px/400px, 1fr)` grids can overflow narrow phones.
-11. **Password form shown to Google-only users (`StudentProfile.jsx`):** Users who signed up with Google get a random UUID password hash, yet the UI still asks for "Current Password".
-12. **Limited automated tests (`src/test/`):** 5 unit test files (24 tests) cover validation, storage, Google auth rules, and material access control, but no integration tests cover controllers, repositories, security filters, or the frontend.
-13. **Check whether `frontend/.env` was previously committed:** `.env` files are now listed in `.gitignore`, so new `.env` edits are ignored, but if `frontend/.env` was tracked earlier it remains in Git until untracked.
+1. **CSRF ignored on pre-auth endpoints (`SecurityConfig.java`):** `/api/auth/login`, `/api/auth/register`, `/api/auth/google`, and `/api/auth/logout` bypass CSRF (login/logout CSRF trade-off because the React SPA does not pre-fetch `/api/auth/csrf` before mutating auth requests). Also, Spring Security's logout filter intercepts `POST /api/auth/logout`, so `AuthController.logout()` is unreachable.
+2. **PPT (`.ppt` binary OLE) MIME check still allows `application/octet-stream` (`FileValidationUtil.java`):** `.pptx` now verifies OOXML ZIP structure (`[Content_Types].xml` and `ppt/`), while legacy `.ppt` relies on its 8-byte OLE magic header and allows `application/octet-stream` for browser compatibility.
+3. **Google Sign-In new users pick branch/semester on profile page (`LoginPage.jsx`, `StudentProfile.jsx`):** New Google students are redirected to `/student/profile` after login rather than choosing branch/semester before clicking Google Sign-In.
+4. **No full `@SpringBootTest` / live DB integration tests (`src/test/`):** Automated tests cover unit logic, `MockMvc` standalone controllers, and loopback HTTP mocks, but do not run against a live PostgreSQL/Supabase instance or real browser E2E suite.
 
 ### Low
-14. **Unused / legacy code:**
-    * `src/main/resources/static/js/api.js` (3-line stub) and `src/main/resources/static/css/style.css` (8 lines), plus `/pages/**` in `SecurityConfig.java` (folder does not exist).
+5. **Unused / legacy files kept untouched:**
+    * `src/main/resources/static/js/api.js` (3-line stub) and `src/main/resources/static/css/style.css` (8 lines).
     * Root `package-lock.json` (empty stub).
-    * Unused `semesterRepository` field in `DashboardServiceImpl.java`.
-    * Unused `SecurityUtils` import in `AuthController.java`.
-    * Unused `SyllabusTracker.jsx` import in `App.jsx` and unused destructured progress fields in `StudentDashboard.jsx`.
-    * Unused `user` variable in `Sidebar.jsx`.
-15. **UI bugs & polish issues:**
-    * `StudentDashboard.jsx` displays `${recentMaterials.length}+` (e.g., `3+` when there are only 3 items).
-    * `StudyMaterials.jsx` calculates tab counts from the filtered list, so other tab counters disappear when a tab is active.
-    * `StudyMaterials.jsx` and `AdminStudents.jsx` call the API on every keystroke with no debounce.
-    * `AdminMaterials.jsx` has no search box despite backend support; `AdminTimetable.jsx` has no `lectureDate` input despite schema/DTO support.
-    * `AdminDashboard.jsx` has no **View** button for recent uploads (only **Download**).
-    * Download/view errors use browser `alert()` instead of `Alert.jsx`.
-16. **Minor performance & cleanup notes:**
-    * `DashboardServiceImpl.getStudentDashboard()` fetches all materials then applies `.limit(5)` in Java instead of in SQL.
-    * `frontend/src/api/client.js` `viewFile()` never calls `URL.revokeObjectURL()`.
-    * `GoogleAuthServiceImpl.java` passes the Google ID token in a GET query string.
-    * `GoogleAuthServiceImpl.java` and `StudyMaterialServiceImpl.java` still have comments mentioning "MySQL"; `README.md` is outdated.
-    * `RegisterPage.jsx` has no confirm-password input.
-    * `Content-Disposition` header concatenates `material.getFileName()` directly without re-sanitizing on output (it is sanitized on upload).
+    * Comments mentioning "MySQL" in `GoogleAuthServiceImpl.java` and `StudyMaterialServiceImpl.java`; `README.md` is outdated.
+6. **Minor remaining polish items:**
+    * `GoogleAuthServiceImpl.java` sends the Google ID token as a URL-encoded GET query parameter to Google's `tokeninfo` endpoint.
     * `SupabaseStorageService` buffers up to 20 MB per file in memory (`byte[]`) during upload/download.
+    * `AdminMaterials.jsx` / `AdminDashboard.jsx` / `StudentDashboard.jsx` show `recentMaterials.length` (top 5) on the student dashboard card rather than a separate total count query.
 
 ---
 

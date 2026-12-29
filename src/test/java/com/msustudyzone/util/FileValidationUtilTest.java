@@ -5,6 +5,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -43,16 +48,46 @@ class FileValidationUtilTest {
     }
 
     @Test
-    @DisplayName("Should accept valid PPTX file with correct extension and PK magic bytes")
-    void shouldAcceptValidPptx() {
+    @DisplayName("Should accept valid PPTX file with correct extension and PowerPoint OOXML entries")
+    void shouldAcceptValidPptx() throws IOException {
+        byte[] pptxBytes = createZip(
+                new String[]{"[Content_Types].xml", "ppt/presentation.xml"}
+        );
         MockMultipartFile validFile = new MockMultipartFile(
                 "file",
                 "presentation.pptx",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                VALID_PPTX_HEADER
+                pptxBytes
         );
 
         assertDoesNotThrow(() -> FileValidationUtil.validateDocument(validFile));
+    }
+
+    @Test
+    @DisplayName("Should reject arbitrary ZIP file renamed to .pptx")
+    void shouldRejectFakeZipAsPptx() throws IOException {
+        byte[] fakeZip = createZip(new String[]{"readme.txt", "data/info.json"});
+        MockMultipartFile spoofed = new MockMultipartFile(
+                "file",
+                "not_a_presentation.pptx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                fakeZip
+        );
+
+        BadRequestException ex = assertThrows(BadRequestException.class, () -> FileValidationUtil.validateDocument(spoofed));
+        assertEquals("File signature verification failed: archive is not a valid PowerPoint (.pptx) presentation", ex.getMessage());
+    }
+
+    private byte[] createZip(String[] entryNames) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(baos)) {
+            for (String name : entryNames) {
+                zos.putNextEntry(new ZipEntry(name));
+                zos.write("<xml/>".getBytes());
+                zos.closeEntry();
+            }
+        }
+        return baos.toByteArray();
     }
 
     @Test

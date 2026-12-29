@@ -1,13 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { request, downloadFile } from '../../api/client';
+import { request, downloadFile, viewFile } from '../../api/client';
 import Alert from '../../components/Alert';
+import { EyeIcon, DownloadIcon, UploadIcon } from '../../components/Icons';
+
+function getFileTag(fileName) {
+  const lower = (fileName || '').toLowerCase();
+  if (lower.endsWith('.pdf')) return <span className="tag tag-pdf">PDF</span>;
+  if (lower.endsWith('.pptx')) return <span className="tag tag-ppt">PPTX</span>;
+  if (lower.endsWith('.ppt')) return <span className="tag tag-ppt">PPT</span>;
+  return null;
+}
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [downloadingId, setDownloadingId] = useState(null);
+  const [viewingId, setViewingId] = useState(null);
 
   useEffect(() => {
     loadStats();
@@ -16,12 +26,13 @@ export default function AdminDashboard() {
   async function loadStats() {
     try {
       setLoading(true);
+      setError('');
       const res = await request('/api/admin/dashboard');
       if (res && res.data) {
         setStats(res.data);
       }
     } catch (err) {
-      setError(err.message || 'Failed to load administrator dashboard');
+      setError(err.message || 'Failed to load dashboard.');
     } finally {
       setLoading(false);
     }
@@ -32,175 +43,189 @@ export default function AdminDashboard() {
       setDownloadingId(material.id);
       await downloadFile(`/api/admin/materials/${material.id}/download`, material.fileName);
     } catch (err) {
-      alert(`Download failed: ${err.message}`);
+      setError(`Download failed: ${err.message}`);
     } finally {
       setDownloadingId(null);
     }
   }
 
+  async function handleView(material) {
+    try {
+      setViewingId(material.id);
+      await viewFile(`/api/admin/materials/${material.id}/view`);
+    } catch (err) {
+      setError(`Unable to open preview: ${err.message}`);
+    } finally {
+      setViewingId(null);
+    }
+  }
+
   if (loading) {
-    return <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Loading administrative metrics...</div>;
+    return (
+      <div className="state-box" role="status">
+        Loading overview...
+      </div>
+    );
   }
 
   if (!stats) {
-    return <Alert type="danger" message={error || 'Failed to retrieve stats'} />;
+    return (
+      <div>
+        <Alert type="danger" message={error || 'Failed to load overview.'} onClose={() => setError('')} />
+        <button type="button" onClick={loadStats} className="btn btn-secondary btn-sm">
+          Try again
+        </button>
+      </div>
+    );
   }
 
-  const { totalStudents, totalBranches, totalSubjects, totalMaterials, totalTimetableEntries, totalSyllabusUnits, recentUploads, recentStudents } = stats;
+  const {
+    totalStudents,
+    totalBranches,
+    totalSubjects,
+    totalMaterials,
+    totalTimetableEntries,
+    totalSyllabusUnits,
+    recentUploads,
+    recentStudents,
+  } = stats;
 
   return (
     <div>
-      <div className="page-header">
+      <header className="page-header">
         <div>
-          <h1 className="page-title">⚙️ Administrator Control Panel</h1>
-          <p className="page-subtitle">Centralized governance for MSU curriculum, departments, schedules, and students</p>
+          <h1 className="page-title">Overview</h1>
+          <p className="page-subtitle">Manage branches, subjects, materials, schedules, and student accounts.</p>
         </div>
         <Link to="/admin/materials" className="btn btn-primary btn-sm">
-          + Upload Study Material
+          <UploadIcon size={15} />
+          <span>Upload material</span>
         </Link>
-      </div>
+      </header>
 
       <Alert type="danger" message={error} onClose={() => setError('')} />
 
-      {/* 6 Metric Counters */}
-      <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-info">
-            <div className="stat-label">Students</div>
-            <div className="stat-value">{totalStudents}</div>
-          </div>
-          <div className="stat-icon">👥</div>
+      <div className="summary-strip summary-strip-6" aria-label="Library totals">
+        <div className="summary-cell">
+          <div className="summary-label">Students</div>
+          <div className="summary-value">{totalStudents}</div>
         </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <div className="stat-label">Branches</div>
-            <div className="stat-value">{totalBranches}</div>
-          </div>
-          <div className="stat-icon">🏛️</div>
+        <div className="summary-cell">
+          <div className="summary-label">Branches</div>
+          <div className="summary-value">{totalBranches}</div>
         </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <div className="stat-label">Subjects</div>
-            <div className="stat-value">{totalSubjects}</div>
-          </div>
-          <div className="stat-icon">📖</div>
+        <div className="summary-cell">
+          <div className="summary-label">Subjects</div>
+          <div className="summary-value">{totalSubjects}</div>
         </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <div className="stat-label">Study Materials</div>
-            <div className="stat-value">{totalMaterials}</div>
-          </div>
-          <div className="stat-icon">📁</div>
+        <div className="summary-cell">
+          <div className="summary-label">Materials</div>
+          <div className="summary-value">{totalMaterials}</div>
         </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <div className="stat-label">Lectures Scheduled</div>
-            <div className="stat-value">{totalTimetableEntries}</div>
-          </div>
-          <div className="stat-icon">⏰</div>
+        <div className="summary-cell">
+          <div className="summary-label">Lectures</div>
+          <div className="summary-value">{totalTimetableEntries}</div>
         </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <div className="stat-label">Syllabus Units</div>
-            <div className="stat-value">{totalSyllabusUnits}</div>
-          </div>
-          <div className="stat-icon">🎯</div>
+        <div className="summary-cell">
+          <div className="summary-label">Syllabus units</div>
+          <div className="summary-value">{totalSyllabusUnits}</div>
         </div>
       </div>
 
-      {/* Live Activity Feeds */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '24px' }}>
-        
-        {/* Recent PDF Uploads */}
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h2 className="card-title" style={{ margin: 0 }}>Recent Study Materials</h2>
-            <Link to="/admin/materials" style={{ fontSize: '0.85rem', fontWeight: 600 }}>
-              Manage All →
+      <div className="split-grid">
+        <section className="content-section" aria-labelledby="recent-uploads-heading">
+          <div className="section-header">
+            <h2 id="recent-uploads-heading" className="section-title">
+              Recent uploads
+            </h2>
+            <Link to="/admin/materials" className="section-link">
+              Manage all
             </Link>
           </div>
 
           {recentUploads.length === 0 ? (
-            <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>No study materials uploaded yet.</p>
+            <div className="state-box">No study materials uploaded yet.</div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <ul className="row-list">
               {recentUploads.map((mat) => (
-                <div
-                  key={mat.id}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: '8px',
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.92rem', color: '#0b3c5d' }}>{mat.title}</div>
-                    <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '2px' }}>
-                      {mat.subjectCode} · {mat.branchName} · {(mat.fileSize / (1024 * 1024)).toFixed(2)} MB
+                <li key={mat.id} className="row-item">
+                  <div className="row-main">
+                    <div className="row-title">
+                      {getFileTag(mat.fileName)}
+                      <span>{mat.title}</span>
+                    </div>
+                    <div className="row-meta">
+                      <span>{mat.subjectCode}</span>
+                      <span>{mat.branchName}</span>
+                      <span className="tabular">
+                        {(mat.fileSize / (1024 * 1024)).toFixed(2)} MB
+                      </span>
                     </div>
                   </div>
-                  <button
-                    onClick={() => handleDownload(mat)}
-                    disabled={downloadingId === mat.id}
-                    className="btn btn-secondary btn-sm"
-                  >
-                    {downloadingId === mat.id ? 'Downloading...' : '⬇️ Download'}
-                  </button>
-                </div>
+                  <div className="row-side">
+                    <button
+                      type="button"
+                      onClick={() => handleView(mat)}
+                      disabled={viewingId === mat.id}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      <EyeIcon size={15} />
+                      <span>{viewingId === mat.id ? 'Opening' : 'View'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(mat)}
+                      disabled={downloadingId === mat.id}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      <DownloadIcon size={15} />
+                      <span>{downloadingId === mat.id ? 'Saving' : 'Download'}</span>
+                    </button>
+                  </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </section>
 
-        {/* Recently Registered Students */}
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h2 className="card-title" style={{ margin: 0 }}>Recently Registered Students</h2>
-            <Link to="/admin/students" style={{ fontSize: '0.85rem', fontWeight: 600 }}>
-              View Directory →
+        <section className="content-section" aria-labelledby="recent-students-heading">
+          <div className="section-header">
+            <h2 id="recent-students-heading" className="section-title">
+              Recent students
+            </h2>
+            <Link to="/admin/students" className="section-link">
+              Directory
             </Link>
           </div>
 
           {recentStudents.length === 0 ? (
-            <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>No registered students found.</p>
+            <div className="state-box">No registered students yet.</div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <ul className="row-list">
               {recentStudents.map((st) => (
-                <div
-                  key={st.id}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: '8px',
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.92rem', color: '#0f172a' }}>{st.fullName}</div>
-                    <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                      {st.email} · {st.branchName || 'No Branch'} {st.semesterNumber && `(Sem ${st.semesterNumber})`}
+                <li key={st.id} className="row-item">
+                  <div className="row-main">
+                    <div className="row-title">{st.fullName}</div>
+                    <div className="row-meta">
+                      <span>{st.email}</span>
+                      {st.branchName && (
+                        <span>
+                          {st.branchName}
+                          {st.semesterNumber ? `, Sem ${st.semesterNumber}` : ''}
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <span className={`badge ${st.active ? 'badge-success' : 'badge-danger'}`}>
-                    {st.active ? 'Active' : 'Inactive'}
-                  </span>
-                </div>
+                  <div className="row-side">
+                    <span className={`tag ${st.active ? 'tag-active' : 'tag-inactive'}`}>
+                      {st.active ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

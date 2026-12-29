@@ -2,6 +2,7 @@ package com.msustudyzone.service;
 
 import com.msustudyzone.exception.BadRequestException;
 import com.msustudyzone.exception.ResourceNotFoundException;
+import com.msustudyzone.exception.StorageException;
 import com.msustudyzone.util.FileValidationUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -100,11 +101,14 @@ public class SupabaseStorageService implements StorageService {
             log.info("Uploaded object '{}' to Supabase bucket '{}'", objectPath, bucket);
             return objectPath;
         } catch (RestClientResponseException e) {
-            log.error("Supabase Storage upload failed for '{}' with HTTP status {}", objectPath, e.getStatusCode().value());
-            throw new IllegalStateException("Failed to upload file to Supabase Storage (HTTP " + e.getStatusCode().value() + ")");
+            int status = e.getStatusCode().value();
+            String safeBody = sanitizeForLog(e.getResponseBodyAsString());
+            log.error("Supabase Storage upload failed for '{}' with HTTP status {} body={}", objectPath, status, safeBody);
+            throw new StorageException("Failed to upload file to Supabase Storage (HTTP " + status + ")", e);
         } catch (Exception e) {
-            log.error("Supabase Storage upload error for '{}': {}", objectPath, e.getClass().getSimpleName());
-            throw new IllegalStateException("Failed to upload file to Supabase Storage");
+            String safeDetail = describeRootCause(e);
+            log.error("Supabase Storage upload error for '{}': {}", objectPath, safeDetail, e);
+            throw new StorageException("Failed to upload file to Supabase Storage: " + safeDetail, e);
         }
     }
 
@@ -129,16 +133,19 @@ public class SupabaseStorageService implements StorageService {
 
             return new NamedByteArrayResource(data, objectPath);
         } catch (RestClientResponseException e) {
-            if (e.getStatusCode().value() == 404 || e.getStatusCode().value() == 400) {
+            int status = e.getStatusCode().value();
+            if (status == 404 || status == 400) {
                 throw new ResourceNotFoundException("File not found in storage: " + objectPath);
             }
-            log.error("Supabase Storage download failed for '{}' with HTTP status {}", objectPath, e.getStatusCode().value());
-            throw new IllegalStateException("Failed to download file from Supabase Storage (HTTP " + e.getStatusCode().value() + ")");
+            String safeBody = sanitizeForLog(e.getResponseBodyAsString());
+            log.error("Supabase Storage download failed for '{}' with HTTP status {} body={}", objectPath, status, safeBody);
+            throw new StorageException("Failed to download file from Supabase Storage (HTTP " + status + ")", e);
         } catch (ResourceNotFoundException e) {
             throw e;
         } catch (Exception e) {
-            log.error("Supabase Storage download error for '{}': {}", objectPath, e.getClass().getSimpleName());
-            throw new IllegalStateException("Failed to download file from Supabase Storage");
+            String safeDetail = describeRootCause(e);
+            log.error("Supabase Storage download error for '{}': {}", objectPath, safeDetail, e);
+            throw new StorageException("Failed to download file from Supabase Storage: " + safeDetail, e);
         }
     }
 
@@ -215,6 +222,25 @@ public class SupabaseStorageService implements StorageService {
             url = url.substring(0, url.length() - 1);
         }
         return url;
+    }
+
+    private String describeRootCause(Throwable error) {
+        Throwable root = error;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String type = root.getClass().getSimpleName();
+        String msg = sanitizeForLog(root.getMessage());
+        return msg.isEmpty() ? type : type + " - " + msg;
+    }
+
+    private String sanitizeForLog(String text) {
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        String cleaned = text.replace(serviceRoleKey, "[REDACTED]");
+        cleaned = cleaned.replaceAll("\\s+", " ").trim();
+        return cleaned.length() > 240 ? cleaned.substring(0, 240) + "..." : cleaned;
     }
 
     private static final class NamedByteArrayResource extends ByteArrayResource {

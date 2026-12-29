@@ -26,10 +26,11 @@ export default function LoginPage() {
             callback: handleGoogleCredentialResponse,
           });
           googleBtnRef.current.innerHTML = '';
+          const containerWidth = Math.min(360, googleBtnRef.current.parentElement?.clientWidth || 320);
           window.google.accounts.id.renderButton(googleBtnRef.current, {
             theme: 'outline',
             size: 'large',
-            width: 376,
+            width: containerWidth,
             text: 'continue_with',
             shape: 'rectangular',
           });
@@ -46,7 +47,7 @@ export default function LoginPage() {
 
   async function handleGoogleCredentialResponse(response) {
     if (!response || !response.credential) {
-      setError('Google Sign-In failed: No credential received');
+      setError('Google Sign-In failed: no credential received.');
       return;
     }
     setGoogleLoading(true);
@@ -55,11 +56,13 @@ export default function LoginPage() {
       const user = await googleLogin(response.credential);
       if (user.role === 'ADMIN') {
         navigate('/admin/dashboard');
+      } else if (!user.branchId || !user.semesterId) {
+        navigate('/student/profile');
       } else {
         navigate('/student/dashboard');
       }
     } catch (err) {
-      setError(err.message || 'Google authentication failed');
+      setError(err.message || 'Google authentication failed.');
     } finally {
       setGoogleLoading(false);
     }
@@ -74,6 +77,8 @@ export default function LoginPage() {
       const user = await login(email, password);
       if (user.role === 'ADMIN') {
         navigate('/admin/dashboard');
+      } else if (!user.branchId || !user.semesterId) {
+        navigate('/student/profile');
       } else {
         navigate('/student/dashboard');
       }
@@ -85,51 +90,47 @@ export default function LoginPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#f8fafc' }}>
+    <div className="public-page">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <Navbar />
 
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 16px' }}>
-        <div className="card" style={{ maxWidth: '440px', width: '100%', padding: '32px' }}>
-          <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <h2 style={{ fontSize: '1.6rem', color: '#0b3c5d', fontWeight: 700 }}>Welcome Back</h2>
-            <p style={{ color: '#64748b', fontSize: '0.9rem', marginTop: '4px' }}>
-              {googleClientId
-                ? 'Sign in with your university academic credentials or Google'
-                : 'Sign in with your university academic credentials'}
-            </p>
-          </div>
+      <main id="main-content" className="auth-main" tabIndex={-1}>
+        <div className="auth-panel">
+          <h1 className="auth-title">Sign In</h1>
+          <p className="auth-subtitle">
+            {googleClientId
+              ? 'Use your university email and password, or Google.'
+              : 'Use your email address and password.'}
+          </p>
 
           <Alert type="danger" message={error} onClose={() => setError('')} />
 
-          {/* Google Sign-In Container (rendered only when VITE_GOOGLE_CLIENT_ID is configured) */}
           {googleClientId && (
             <>
-              <div style={{ marginBottom: '20px' }}>
-                <div ref={googleBtnRef} style={{ display: 'flex', justifyContent: 'center', minHeight: '40px' }} />
-                {googleLoading && (
-                  <div style={{ textAlign: 'center', fontSize: '0.84rem', color: '#64748b', marginTop: '8px' }}>
-                    Verifying with Google...
-                  </div>
-                )}
+              <div className="google-slot">
+                <div ref={googleBtnRef} />
               </div>
-
-              {/* Divider */}
-              <div style={{ display: 'flex', alignItems: 'center', margin: '20px 0', color: '#94a3b8' }}>
-                <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-                <span style={{ padding: '0 12px', fontSize: '0.78rem', fontWeight: 600, color: '#64748b' }}>
-                  OR SIGN IN WITH EMAIL
-                </span>
-                <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-              </div>
+              {googleLoading && (
+                <p className="muted-text auth-status-note">
+                  Verifying with Google...
+                </p>
+              )}
+              <div className="auth-divider">or sign in with email</div>
             </>
           )}
 
           <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label className="form-label">Email Address</label>
+              <label htmlFor="login-email" className="form-label">
+                Email address
+              </label>
               <input
+                id="login-email"
                 type="email"
                 required
+                autoComplete="email"
                 className="form-control"
                 placeholder="name@msu.ac.in"
                 value={email}
@@ -138,12 +139,16 @@ export default function LoginPage() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Password</label>
+              <label htmlFor="login-password" className="form-label">
+                Password
+              </label>
               <input
+                id="login-password"
                 type="password"
                 required
+                autoComplete="current-password"
                 className="form-control"
-                placeholder="••••••••"
+                placeholder="Enter password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
@@ -152,21 +157,17 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="btn btn-primary"
-              style={{ width: '100%', padding: '11px', marginTop: '8px' }}
+              className="btn btn-primary btn-block"
             >
-              {submitting ? 'Authenticating...' : 'Sign In'}
+              {submitting ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
 
-          <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.88rem', color: '#64748b' }}>
-            New student at MSU?{' '}
-            <Link to="/register" style={{ fontWeight: 600, color: '#1d65a6' }}>
-              Create an account
-            </Link>
+          <div className="auth-footer">
+            New student? <Link to="/register">Create an account</Link>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

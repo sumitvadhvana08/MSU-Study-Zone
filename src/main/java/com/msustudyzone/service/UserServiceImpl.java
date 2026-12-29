@@ -7,7 +7,10 @@ import com.msustudyzone.dto.UserResponse;
 import com.msustudyzone.exception.BadRequestException;
 import com.msustudyzone.exception.ResourceNotFoundException;
 import com.msustudyzone.model.Role;
+import com.msustudyzone.model.Semester;
 import com.msustudyzone.model.User;
+import com.msustudyzone.repository.BranchRepository;
+import com.msustudyzone.repository.SemesterRepository;
 import com.msustudyzone.repository.UserRepository;
 import com.msustudyzone.security.SecurityUtils;
 import org.slf4j.Logger;
@@ -17,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Business service handling user accounts, profile updates, and credentials.
@@ -27,23 +31,33 @@ public class UserServiceImpl implements UserService {
     private static final Logger log = LoggerFactory.getLogger(UserServiceImpl.class);
 
     private final UserRepository userRepository;
+    private final BranchRepository branchRepository;
+    private final SemesterRepository semesterRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public UserServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public UserServiceImpl(UserRepository userRepository,
+                           BranchRepository branchRepository,
+                           SemesterRepository semesterRepository,
+                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
+        this.branchRepository = branchRepository;
+        this.semesterRepository = semesterRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     @Transactional
     public UserResponse registerStudent(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.email())) {
-            throw new BadRequestException("An account with email " + request.email() + " already exists");
+        String normalizedEmail = request.email().trim().toLowerCase();
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new BadRequestException("An account with email " + normalizedEmail + " already exists");
         }
 
+        validateBranchAndSemester(request.branchId(), request.semesterId());
+
         User user = new User();
-        user.setFullName(request.fullName());
-        user.setEmail(request.email().toLowerCase());
+        user.setFullName(request.fullName().trim());
+        user.setEmail(normalizedEmail);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setRole(Role.STUDENT);
         user.setBranchId(request.branchId());
@@ -69,7 +83,9 @@ public class UserServiceImpl implements UserService {
         User existing = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
 
-        userRepository.updateProfile(userId, request.fullName(), request.branchId(), request.semesterId());
+        validateBranchAndSemester(request.branchId(), request.semesterId());
+
+        userRepository.updateProfile(userId, request.fullName().trim(), request.branchId(), request.semesterId());
         log.info("Updated profile for user id: {}", userId);
 
         return getUserById(userId);
@@ -123,5 +139,18 @@ public class UserServiceImpl implements UserService {
 
         userRepository.updateActiveStatus(studentId, active);
         log.info("Updated student id: {} active status to {}", studentId, active);
+    }
+
+    private void validateBranchAndSemester(Long branchId, Long semesterId) {
+        if (branchRepository.findById(branchId).isEmpty()) {
+            throw new ResourceNotFoundException("Selected branch not found with id: " + branchId);
+        }
+
+        Semester semester = semesterRepository.findById(semesterId)
+                .orElseThrow(() -> new ResourceNotFoundException("Selected semester not found with id: " + semesterId));
+
+        if (!Objects.equals(semester.getBranchId(), branchId)) {
+            throw new BadRequestException("Semester " + semester.getSemesterNumber() + " does not belong to the selected branch");
+        }
     }
 }

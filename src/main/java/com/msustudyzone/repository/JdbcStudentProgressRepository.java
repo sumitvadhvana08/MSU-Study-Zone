@@ -66,6 +66,22 @@ public class JdbcStudentProgressRepository implements StudentProgressRepository 
     }
 
     @Override
+    public int countCompletedUnitsForBranchAndSemester(Long studentId, Long branchId, Long semesterId) {
+        String sql = """
+                SELECT COUNT(sp.id)
+                FROM student_progress sp
+                JOIN syllabus_units u ON sp.unit_id = u.id
+                JOIN subjects sub ON u.subject_id = sub.id
+                WHERE sp.student_id = ?
+                  AND sp.completed = TRUE
+                  AND sub.branch_id = ?
+                  AND sub.semester_id = ?
+                """;
+        Integer count = jdbcTemplate.queryForObject(sql, Integer.class, studentId, branchId, semesterId);
+        return Objects.requireNonNullElse(count, 0);
+    }
+
+    @Override
     public int countTotalUnitsForBranchAndSemester(Long branchId, Long semesterId) {
         String sql = """
                 SELECT COUNT(u.id)

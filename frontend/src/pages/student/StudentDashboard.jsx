@@ -2,6 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { request, downloadFile, viewFile } from '../../api/client';
 import Alert from '../../components/Alert';
+import { EyeIcon, DownloadIcon } from '../../components/Icons';
+
+function formatLabel(day) {
+  if (!day) return '';
+  return day.charAt(0) + day.slice(1).toLowerCase();
+}
+
+function getFileTag(fileName) {
+  const lower = (fileName || '').toLowerCase();
+  if (lower.endsWith('.pdf')) return <span className="tag tag-pdf">PDF</span>;
+  if (lower.endsWith('.pptx')) return <span className="tag tag-ppt">PPTX</span>;
+  if (lower.endsWith('.ppt')) return <span className="tag tag-ppt">PPT</span>;
+  return null;
+}
 
 export default function StudentDashboard() {
   const [dashboard, setDashboard] = useState(null);
@@ -17,12 +31,13 @@ export default function StudentDashboard() {
   async function loadDashboard() {
     try {
       setLoading(true);
+      setError('');
       const res = await request('/api/student/dashboard');
       if (res && res.data) {
         setDashboard(res.data);
       }
     } catch (err) {
-      setError(err.message || 'Failed to load student dashboard');
+      setError(err.message || 'Failed to load dashboard.');
     } finally {
       setLoading(false);
     }
@@ -33,7 +48,7 @@ export default function StudentDashboard() {
       setDownloadingId(material.id);
       await downloadFile(`/api/student/materials/${material.id}/download`, material.fileName);
     } catch (err) {
-      alert(`Download failed: ${err.message}`);
+      setError(`Download failed: ${err.message}`);
     } finally {
       setDownloadingId(null);
     }
@@ -44,210 +59,228 @@ export default function StudentDashboard() {
       setViewingId(material.id);
       await viewFile(`/api/student/materials/${material.id}/view`);
     } catch (err) {
-      alert(`Unable to open preview: ${err.message}`);
+      setError(`Unable to open preview: ${err.message}`);
     } finally {
       setViewingId(null);
     }
   }
 
   if (loading) {
-    return <div style={{ padding: '30px', textAlign: 'center', color: '#64748b' }}>Loading dashboard...</div>;
+    return (
+      <div className="state-box" role="status">
+        Loading your study library...
+      </div>
+    );
   }
 
   if (!dashboard) {
-    return <Alert type="danger" message={error || 'No dashboard data available'} />;
+    return (
+      <div>
+        <Alert type="danger" message={error || 'No dashboard data available.'} onClose={() => setError('')} />
+        <button type="button" onClick={loadDashboard} className="btn btn-secondary btn-sm">
+          Try again
+        </button>
+      </div>
+    );
   }
 
-  const { profile, enrolledSubjects, recentMaterials, upcomingTimetable, totalUnits, completedUnits, overallCompletionPercentage } = dashboard;
+  const {
+    profile,
+    enrolledSubjects,
+    recentMaterials,
+    upcomingTimetable,
+    totalUnits,
+    completedUnits,
+    overallCompletionPercentage,
+  } = dashboard;
 
   return (
     <div>
-      <div className="page-header">
+      <header className="page-header">
         <div>
-          <h1 className="page-title">Welcome back, {profile.fullName}!</h1>
+          <h1 className="page-title">{profile.fullName}</h1>
           <p className="page-subtitle">
-            {profile.branchName} · Semester {profile.semesterNumber} · {profile.email}
+            {profile.branchName && profile.semesterNumber
+              ? `${profile.branchName} · Semester ${profile.semesterNumber}`
+              : `${profile.email} · Branch and semester not set`}
           </p>
         </div>
         <Link to="/student/materials" className="btn btn-primary btn-sm">
-          Browse Study Materials →
+          Browse all materials
         </Link>
-      </div>
+      </header>
+
+      {(!profile.branchId || !profile.semesterId) && (
+        <div className="alert alert-warning" role="status">
+          <span>Select your branch and semester to see your lectures, subjects, and materials.</span>
+          <Link to="/student/profile" className="btn btn-secondary btn-sm">
+            Complete profile
+          </Link>
+        </div>
+      )}
 
       <Alert type="danger" message={error} onClose={() => setError('')} />
 
-      {/* Metrics Row */}
-      <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-info">
-            <div className="stat-label">Study Materials</div>
-            <div className="stat-value">{recentMaterials.length > 0 ? `${recentMaterials.length}+` : '0'}</div>
-            <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '2px' }}>
-              Materials for your semester
-            </div>
-          </div>
-          <div className="stat-icon" style={{ background: '#e0f2fe', color: '#0369a1' }}>📚</div>
+      <div className="summary-strip summary-strip-4" aria-label="Semester summary">
+        <div className="summary-cell">
+          <div className="summary-label">Scheduled lectures</div>
+          <div className="summary-value">{upcomingTimetable.length}</div>
+          <div className="summary-note">Today or upcoming</div>
         </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <div className="stat-label">Enrolled Subjects</div>
-            <div className="stat-value">{enrolledSubjects.length}</div>
-            <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '2px' }}>Active this semester</div>
-          </div>
-          <div className="stat-icon">📖</div>
+        <div className="summary-cell">
+          <div className="summary-label">Subjects</div>
+          <div className="summary-value">{enrolledSubjects.length}</div>
+          <div className="summary-note">Current semester</div>
         </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <div className="stat-label">Upcoming Lectures</div>
-            <div className="stat-value">{upcomingTimetable.length}</div>
-            <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '2px' }}>On today's schedule</div>
+        <div className="summary-cell">
+          <div className="summary-label">Recent files</div>
+          <div className="summary-value">{recentMaterials.length}</div>
+          <div className="summary-note">Latest uploads</div>
+        </div>
+        <div className="summary-cell">
+          <div className="summary-label">Syllabus progress</div>
+          <div className="summary-value">{overallCompletionPercentage}%</div>
+          <div className="summary-note tabular">
+            {completedUnits} of {totalUnits} units
           </div>
-          <div className="stat-icon" style={{ background: '#fffbeb', color: '#d99b00' }}>⏰</div>
         </div>
       </div>
 
-      {/* Two Column Layout: Upcoming Lectures & Recent Study Materials */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '24px', marginBottom: '28px' }}>
-        
-        {/* Today's Lectures */}
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h2 className="card-title" style={{ margin: 0 }}>🗓️ Lecture Timetable</h2>
-            <Link to="/student/timetable" style={{ fontSize: '0.85rem', fontWeight: 600 }}>
-              Full Week →
+      {/* Priority 1: Today's / Upcoming Lectures */}
+      <section className="content-section" aria-labelledby="lectures-heading">
+        <div className="section-header">
+          <h2 id="lectures-heading" className="section-title">
+            Lectures
+          </h2>
+          <Link to="/student/timetable" className="section-link">
+            Full timetable
+          </Link>
+        </div>
+
+        {upcomingTimetable.length === 0 ? (
+          <div className="state-box">No lectures scheduled yet.</div>
+        ) : (
+          <ul className="row-list">
+            {upcomingTimetable.map((lec) => (
+              <li key={lec.id} className="row-item">
+                <div className="row-main">
+                  <div className="row-title">
+                    <span className="tag tag-code">{lec.subjectCode}</span>
+                    <span>{lec.subjectName}</span>
+                  </div>
+                  <div className="row-meta">
+                    <span>{lec.classroom}</span>
+                    {lec.facultyName && <span>{lec.facultyName}</span>}
+                    {lec.lectureDate && <span className="tabular">{lec.lectureDate}</span>}
+                  </div>
+                </div>
+                <div className="row-side">
+                  <span className="muted-text tabular">
+                    {lec.startTime.substring(0, 5)}–{lec.endTime.substring(0, 5)}
+                  </span>
+                  <span className="tag">{formatLabel(lec.dayOfWeek)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className="split-grid">
+        {/* Priority 2: Subjects */}
+        <section className="content-section" aria-labelledby="subjects-heading">
+          <div className="section-header">
+            <h2 id="subjects-heading" className="section-title">
+              Subjects
+            </h2>
+            <Link to="/student/syllabus" className="section-link">
+              Syllabus checklist
             </Link>
           </div>
 
-          {upcomingTimetable.length === 0 ? (
-            <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>No lectures scheduled for today.</p>
+          {enrolledSubjects.length === 0 ? (
+            <div className="state-box">No subjects assigned for this semester yet.</div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {upcomingTimetable.map((lec) => (
-                <div
-                  key={lec.id}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: '8px',
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.95rem', color: '#0b3c5d' }}>
-                      {lec.subjectName} ({lec.subjectCode})
-                    </div>
-                    <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '2px' }}>
-                      📍 {lec.classroom} {lec.facultyName && `· Faculty: ${lec.facultyName}`}
+            <ul className="row-list">
+              {enrolledSubjects.map((sub) => (
+                <li key={sub.id} className="row-item">
+                  <div className="row-main">
+                    <div className="row-title">
+                      <span className="tag tag-code">{sub.code}</span>
+                      <span>{sub.name}</span>
                     </div>
                   </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <span className="badge badge-primary">
-                      {lec.startTime.substring(0, 5)} - {lec.endTime.substring(0, 5)}
-                    </span>
-                    <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '2px' }}>{lec.dayOfWeek}</div>
+                  <div className="row-side">
+                    <Link
+                      to={`/student/materials?subjectId=${sub.id}`}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      Materials
+                    </Link>
+                    <Link to="/student/syllabus" className="btn btn-secondary btn-sm">
+                      Syllabus
+                    </Link>
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </section>
 
-        {/* Recent Study Materials */}
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h2 className="card-title" style={{ margin: 0 }}>📚 Recent Study Materials</h2>
-            <Link to="/student/materials" style={{ fontSize: '0.85rem', fontWeight: 600 }}>
-              View All →
+        {/* Priority 3: Recent Files */}
+        <section className="content-section" aria-labelledby="recent-files-heading">
+          <div className="section-header">
+            <h2 id="recent-files-heading" className="section-title">
+              Recent files
+            </h2>
+            <Link to="/student/materials" className="section-link">
+              View all
             </Link>
           </div>
 
           {recentMaterials.length === 0 ? (
-            <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>No study materials uploaded yet for this semester.</p>
+            <div className="state-box">No study materials uploaded for this semester yet.</div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <ul className="row-list">
               {recentMaterials.map((mat) => (
-                <div
-                  key={mat.id}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: '8px',
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.95rem', color: '#0b3c5d' }}>{mat.title}</div>
-                    <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '2px' }}>
-                      {mat.subjectCode} · {(mat.fileSize / (1024 * 1024)).toFixed(2)} MB
+                <li key={mat.id} className="row-item">
+                  <div className="row-main">
+                    <div className="row-title">
+                      {getFileTag(mat.fileName)}
+                      <span>{mat.title}</span>
+                    </div>
+                    <div className="row-meta">
+                      <span>{mat.subjectCode}</span>
+                      <span className="tabular">
+                        {(mat.fileSize / (1024 * 1024)).toFixed(2)} MB
+                      </span>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
+                  <div className="row-side">
                     <button
                       type="button"
                       onClick={() => handleView(mat)}
                       disabled={viewingId === mat.id}
-                      className="btn-action-view btn-sm"
-                      title="Open or preview in new tab"
+                      className="btn btn-secondary btn-sm"
                     >
-                      {viewingId === mat.id ? '...' : '👁️ View'}
+                      <EyeIcon size={15} />
+                      <span>{viewingId === mat.id ? 'Opening' : 'View'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDownload(mat)}
                       disabled={downloadingId === mat.id}
-                      className="btn-action-download btn-sm"
-                      title="Download document"
+                      className="btn btn-primary btn-sm"
                     >
-                      {downloadingId === mat.id ? '...' : '⬇️ Download'}
+                      <DownloadIcon size={15} />
+                      <span>{downloadingId === mat.id ? 'Saving' : 'Download'}</span>
                     </button>
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
-      </div>
-
-      {/* Enrolled Subjects Summary */}
-      <div className="card">
-        <h2 className="card-title">📖 Enrolled Subjects ({enrolledSubjects.length})</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px', marginTop: '14px' }}>
-          {enrolledSubjects.map((sub) => (
-            <div
-              key={sub.id}
-              style={{
-                padding: '16px',
-                borderRadius: '8px',
-                border: '1px solid #e2e8f0',
-                background: '#ffffff'
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="badge badge-primary">{sub.code}</span>
-                <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Sem {sub.semesterNumber}</span>
-              </div>
-              <div style={{ fontWeight: 600, fontSize: '1rem', marginTop: '8px', color: '#0f172a' }}>
-                {sub.name}
-              </div>
-              <div style={{ marginTop: '12px', display: 'flex', gap: '8px' }}>
-                <Link to={`/student/materials?subjectId=${sub.id}`} className="btn btn-secondary btn-sm" style={{ flex: 1 }}>
-                  Materials
-                </Link>
-                <Link to="/student/syllabus" className="btn btn-primary btn-sm" style={{ flex: 1 }}>
-                  Syllabus
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
+        </section>
       </div>
     </div>
   );

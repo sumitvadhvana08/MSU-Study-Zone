@@ -2,9 +2,14 @@ package com.msustudyzone.service;
 
 import com.msustudyzone.dto.GoogleLoginRequest;
 import com.msustudyzone.dto.UserResponse;
+import com.msustudyzone.exception.BadRequestException;
+import com.msustudyzone.exception.ResourceNotFoundException;
 import com.msustudyzone.exception.UnauthorizedException;
 import com.msustudyzone.model.Role;
+import com.msustudyzone.model.Semester;
 import com.msustudyzone.model.User;
+import com.msustudyzone.repository.BranchRepository;
+import com.msustudyzone.repository.SemesterRepository;
 import com.msustudyzone.repository.UserRepository;
 import com.msustudyzone.security.CustomUserDetails;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,7 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -43,6 +51,8 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
     private static final String GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo?id_token=";
 
     private final UserRepository userRepository;
+    private final BranchRepository branchRepository;
+    private final SemesterRepository semesterRepository;
     private final PasswordEncoder passwordEncoder;
     private final SecurityContextRepository securityContextRepository;
     private final RestTemplate restTemplate;
@@ -52,9 +62,11 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
 
     @Autowired
     public GoogleAuthServiceImpl(UserRepository userRepository,
+                                 BranchRepository branchRepository,
+                                 SemesterRepository semesterRepository,
                                  PasswordEncoder passwordEncoder,
                                  SecurityContextRepository securityContextRepository) {
-        this(userRepository, passwordEncoder, securityContextRepository, new RestTemplate(), "");
+        this(userRepository, branchRepository, semesterRepository, passwordEncoder, securityContextRepository, new RestTemplate(), "");
     }
 
     GoogleAuthServiceImpl(UserRepository userRepository,
@@ -62,7 +74,19 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
                           SecurityContextRepository securityContextRepository,
                           RestTemplate restTemplate,
                           String configuredClientId) {
+        this(userRepository, null, null, passwordEncoder, securityContextRepository, restTemplate, configuredClientId);
+    }
+
+    GoogleAuthServiceImpl(UserRepository userRepository,
+                          BranchRepository branchRepository,
+                          SemesterRepository semesterRepository,
+                          PasswordEncoder passwordEncoder,
+                          SecurityContextRepository securityContextRepository,
+                          RestTemplate restTemplate,
+                          String configuredClientId) {
         this.userRepository = userRepository;
+        this.branchRepository = branchRepository;
+        this.semesterRepository = semesterRepository;
         this.passwordEncoder = passwordEncoder;
         this.securityContextRepository = securityContextRepository;
         this.restTemplate = restTemplate;
@@ -107,20 +131,38 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
                 user.setPictureUrl(picture);
             }
         } else {
-            // 2. Look up user by email to link existing local account
+            // 2. Look up user by email to link existing local account (preserve LOCAL authProvider so password login remains available)
             Optional<User> userByEmail = userRepository.findByEmail(email);
             if (userByEmail.isPresent()) {
                 user = userByEmail.get();
                 if (!user.isActive()) {
                     throw new UnauthorizedException("Your account is deactivated. Please contact administrator.");
                 }
-                userRepository.updateGoogleDetails(user.getId(), googleId, picture, "GOOGLE");
+                String preservedProvider = user.getAuthProvider() != null ? user.getAuthProvider() : "LOCAL";
+                userRepository.updateGoogleDetails(user.getId(), googleId, picture, preservedProvider);
                 user.setGoogleId(googleId);
                 user.setPictureUrl(picture);
-                user.setAuthProvider("GOOGLE");
-                log.info("Linked existing local user {} with Google ID {}", email, googleId);
+                user.setAuthProvider(preservedProvider);
+                log.info("Linked existing {} user {} with Google ID {}", preservedProvider, email, googleId);
             } else {
-                // 3. Register as a new user with Google profile data
+                // 3. Validate optional branch/semester before registering new Google user
+                if (request.branchId() != null || request.semesterId() != null) {
+                    if (request.branchId() == null || request.semesterId() == null) {
+                        throw new BadRequestException("Both branch and semester must be selected together");
+                    }
+                    if (branchRepository != null && semesterRepository != null) {
+                        if (branchRepository.findById(request.branchId()).isEmpty()) {
+                            throw new ResourceNotFoundException("Selected branch not found with id: " + request.branchId());
+                        }
+                        Semester semester = semesterRepository.findById(request.semesterId())
+                                .orElseThrow(() -> new ResourceNotFoundException("Selected semester not found with id: " + request.semesterId()));
+                        if (!Objects.equals(semester.getBranchId(), request.branchId())) {
+                            throw new BadRequestException("Semester " + semester.getSemesterNumber() + " does not belong to the selected branch");
+                        }
+                    }
+                }
+
+                // Register as a new user with Google profile data
                 User newUser = new User();
                 newUser.setFullName(name);
                 newUser.setEmail(email);
@@ -168,7 +210,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
         }
 
         try {
-            String verifyUrl = GOOGLE_TOKENINFO_URL + credential.trim();
+            String verifyUrl = GOOGLE_TOKENINFO_URL + URLEncoder.encode(credential.trim(), StandardCharsets.UTF_8);
             ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                     verifyUrl,
                     HttpMethod.GET,

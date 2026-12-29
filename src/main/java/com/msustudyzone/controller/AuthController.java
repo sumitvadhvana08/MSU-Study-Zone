@@ -4,9 +4,10 @@ import com.msustudyzone.dto.ApiResponse;
 import com.msustudyzone.dto.GoogleLoginRequest;
 import com.msustudyzone.dto.LoginRequest;
 import com.msustudyzone.dto.RegisterRequest;
+import com.msustudyzone.dto.SendOtpRequest;
 import com.msustudyzone.dto.UserResponse;
-import com.msustudyzone.security.SecurityUtils;
 import com.msustudyzone.service.AuthService;
+import com.msustudyzone.service.EmailVerificationService;
 import com.msustudyzone.service.GoogleAuthService;
 import com.msustudyzone.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,6 +22,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
+
 /**
  * Public authentication endpoints for user login, registration, session check, and CSRF token retrieval.
  */
@@ -31,11 +34,16 @@ public class AuthController {
     private final AuthService authService;
     private final UserService userService;
     private final GoogleAuthService googleAuthService;
+    private final EmailVerificationService emailVerificationService;
 
-    public AuthController(AuthService authService, UserService userService, GoogleAuthService googleAuthService) {
+    public AuthController(AuthService authService,
+                          UserService userService,
+                          GoogleAuthService googleAuthService,
+                          EmailVerificationService emailVerificationService) {
         this.authService = authService;
         this.userService = userService;
         this.googleAuthService = googleAuthService;
+        this.emailVerificationService = emailVerificationService;
     }
 
     /**
@@ -63,11 +71,31 @@ public class AuthController {
     }
 
     /**
+     * Reports whether SMTP email verification OTP is required during registration.
+     */
+    @GetMapping("/email-config")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> getEmailConfig() {
+        return ResponseEntity.ok(ApiResponse.success(
+                Map.of("otpRequired", emailVerificationService.isOtpRequired())
+        ));
+    }
+
+    /**
+     * Sends a 6-digit SMTP verification OTP to an unregistered email address.
+     */
+    @PostMapping("/send-otp")
+    public ResponseEntity<ApiResponse<Void>> sendOtp(@Valid @RequestBody SendOtpRequest request) {
+        emailVerificationService.sendRegistrationOtp(request.email());
+        return ResponseEntity.ok(ApiResponse.success("Verification code sent to your email."));
+    }
+
+    /**
      * Registers a new student account.
      */
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<UserResponse>> register(
             @Valid @RequestBody RegisterRequest request) {
+        emailVerificationService.verifyAndConsumeOtp(request.email(), request.otp());
         UserResponse createdStudent = userService.registerStudent(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Registration successful. You can now login.", createdStudent));

@@ -1,8 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { request } from '../../api/client';
 import Alert from '../../components/Alert';
+import Modal from '../../components/Modal';
+import { PlusIcon, EditIcon, TrashIcon } from '../../components/Icons';
 
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+
+function formatDay(day) {
+  if (!day) return '';
+  return day.charAt(0) + day.slice(1).toLowerCase();
+}
 
 export default function AdminTimetable() {
   const [branches, setBranches] = useState([]);
@@ -15,14 +22,15 @@ export default function AdminTimetable() {
   const [timetable, setTimetable] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState(null);
 
   const [subjectId, setSubjectId] = useState('');
   const [dayOfWeek, setDayOfWeek] = useState('MONDAY');
+  const [lectureDate, setLectureDate] = useState('');
   const [startTime, setStartTime] = useState('09:30');
   const [endTime, setEndTime] = useState('10:30');
   const [classroom, setClassroom] = useState('Room 204');
@@ -55,24 +63,24 @@ export default function AdminTimetable() {
   async function loadBranches() {
     try {
       const res = await request('/api/admin/branches');
-      if (res && res.data) {
+      if (res && Array.isArray(res.data)) {
         setBranches(res.data);
         if (res.data.length > 0) {
-          setSelectedBranchId(res.data[0].id);
+          setSelectedBranchId(String(res.data[0].id));
         }
       }
     } catch (err) {
-      setError('Failed to load branches');
+      setError(err.message || 'Failed to load branches.');
     }
   }
 
   async function loadSemesters(branchId) {
     try {
       const res = await request(`/api/admin/semesters?branchId=${branchId}`);
-      if (res && res.data) {
+      if (res && Array.isArray(res.data)) {
         setSemesters(res.data);
         if (res.data.length > 0) {
-          setSelectedSemesterId(res.data[0].id);
+          setSelectedSemesterId(String(res.data[0].id));
         } else {
           setSelectedSemesterId('');
         }
@@ -86,10 +94,10 @@ export default function AdminTimetable() {
   async function loadSubjects(branchId, semesterId) {
     try {
       const res = await request(`/api/admin/subjects?branchId=${branchId}&semesterId=${semesterId}`);
-      if (res && res.data) {
+      if (res && Array.isArray(res.data)) {
         setSubjects(res.data);
         if (res.data.length > 0) {
-          setSubjectId(res.data[0].id);
+          setSubjectId(String(res.data[0].id));
         }
       }
     } catch (err) {
@@ -101,31 +109,35 @@ export default function AdminTimetable() {
     try {
       setLoading(true);
       const res = await request(`/api/admin/timetable?branchId=${branchId}&semesterId=${semesterId}`);
-      if (res && res.data) {
+      if (res && Array.isArray(res.data)) {
         setTimetable(res.data);
       }
     } catch (err) {
-      setError(err.message || 'Failed to load timetable');
+      setError(err.message || 'Failed to load timetable.');
     } finally {
       setLoading(false);
     }
   }
 
   function openCreateModal() {
+    setModalError('');
     setEditingEntry(null);
     setDayOfWeek('MONDAY');
+    setLectureDate('');
     setStartTime('09:30');
     setEndTime('10:30');
     setClassroom('Room 204');
     setFacultyName('');
-    if (subjects.length > 0) setSubjectId(subjects[0].id);
+    if (subjects.length > 0) setSubjectId(String(subjects[0].id));
     setIsModalOpen(true);
   }
 
   function openEditModal(entry) {
+    setModalError('');
     setEditingEntry(entry);
-    setSubjectId(entry.subjectId);
+    setSubjectId(String(entry.subjectId));
     setDayOfWeek(entry.dayOfWeek);
+    setLectureDate(entry.lectureDate || '');
     setStartTime(entry.startTime.substring(0, 5));
     setEndTime(entry.endTime.substring(0, 5));
     setClassroom(entry.classroom);
@@ -135,7 +147,7 @@ export default function AdminTimetable() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setError('');
+    setModalError('');
     setSuccess('');
     setSubmitting(true);
 
@@ -144,6 +156,7 @@ export default function AdminTimetable() {
       semesterId: Number(selectedSemesterId),
       subjectId: Number(subjectId),
       dayOfWeek,
+      lectureDate: lectureDate || null,
       startTime: startTime.length === 5 ? `${startTime}:00` : startTime,
       endTime: endTime.length === 5 ? `${endTime}:00` : endTime,
       classroom,
@@ -156,247 +169,301 @@ export default function AdminTimetable() {
           method: 'PUT',
           body: JSON.stringify(payload),
         });
-        setSuccess('Timetable entry updated successfully');
+        setSuccess('Updated lecture entry.');
       } else {
         await request('/api/admin/timetable', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        setSuccess('Lecture scheduled successfully');
+        setSuccess('Added lecture to timetable.');
       }
 
       setIsModalOpen(false);
       await loadTimetable(selectedBranchId, selectedSemesterId);
     } catch (err) {
-      setError(err.message || 'Operation failed');
+      setModalError(err.message || 'Operation failed.');
     } finally {
       setSubmitting(false);
     }
   }
 
   async function handleDelete(id) {
-    if (!window.confirm('Are you sure you want to delete this lecture from the schedule?')) {
+    if (!window.confirm('Delete this lecture from the schedule?')) {
       return;
     }
 
     try {
+      setError('');
       await request(`/api/admin/timetable/${id}`, { method: 'DELETE' });
-      setSuccess('Lecture deleted successfully');
+      setSuccess('Deleted lecture entry.');
       await loadTimetable(selectedBranchId, selectedSemesterId);
     } catch (err) {
-      setError(err.message || 'Failed to delete lecture');
+      setError(err.message || 'Failed to delete lecture.');
     }
   }
 
   return (
     <div>
-      <div className="page-header">
+      <header className="page-header">
         <div>
-          <h1 className="page-title">⏰ Lecture Timetable Scheduling</h1>
-          <p className="page-subtitle">Configure lecture schedules, classroom assignments, and faculty designations</p>
+          <h1 className="page-title">Timetable</h1>
+          <p className="page-subtitle">Manage class timings, rooms, and faculty names.</p>
         </div>
         <button
+          type="button"
           onClick={openCreateModal}
           disabled={!selectedBranchId || !selectedSemesterId || subjects.length === 0}
           className="btn btn-primary btn-sm"
         >
-          + Schedule New Lecture
+          <PlusIcon size={15} />
+          <span>Add lecture</span>
         </button>
-      </div>
+      </header>
 
       <Alert type="success" message={success} onClose={() => setSuccess('')} />
       <Alert type="danger" message={error} onClose={() => setError('')} />
 
-      {/* Selectors */}
-      <div className="card" style={{ marginBottom: '20px', padding: '16px 20px' }}>
-        <div className="form-row">
-          <div className="form-group" style={{ margin: 0 }}>
-            <label className="form-label">Branch / Department</label>
-            <select
-              className="form-control"
-              value={selectedBranchId}
-              onChange={(e) => setSelectedBranchId(e.target.value)}
-            >
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
-          </div>
+      <div className="filter-bar">
+        <div className="form-group">
+          <label htmlFor="tt-branch" className="form-label">
+            Branch
+          </label>
+          <select
+            id="tt-branch"
+            className="form-control"
+            value={selectedBranchId}
+            onChange={(e) => setSelectedBranchId(e.target.value)}
+          >
+            {branches.length === 0 && <option value="">No branches</option>}
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </div>
 
-          <div className="form-group" style={{ margin: 0 }}>
-            <label className="form-label">Semester</label>
-            <select
-              className="form-control"
-              value={selectedSemesterId}
-              onChange={(e) => setSelectedSemesterId(e.target.value)}
-              disabled={semesters.length === 0}
-            >
-              {semesters.map((s) => (
-                <option key={s.id} value={s.id}>Semester {s.semesterNumber}</option>
-              ))}
-            </select>
-          </div>
+        <div className="form-group">
+          <label htmlFor="tt-sem" className="form-label">
+            Semester
+          </label>
+          <select
+            id="tt-sem"
+            className="form-control"
+            value={selectedSemesterId}
+            onChange={(e) => setSelectedSemesterId(e.target.value)}
+            disabled={semesters.length === 0}
+          >
+            {semesters.length === 0 && <option value="">No semesters</option>}
+            {semesters.map((s) => (
+              <option key={s.id} value={s.id}>
+                Semester {s.semesterNumber}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Loading timetable...</div>
+        <div className="state-box" role="status">
+          Loading timetable...
+        </div>
+      ) : timetable.length === 0 ? (
+        <div className="state-box">
+          <div className="state-title">No lectures scheduled</div>
+          <p>Use Add lecture to schedule a class for this branch and semester.</p>
+        </div>
       ) : (
-        <div className="table-responsive">
-          <table className="table">
+        <div className="table-wrap">
+          <table className="data-table">
             <thead>
               <tr>
-                <th style={{ width: '60px' }}>ID</th>
-                <th>Day of Week</th>
-                <th>Lecture Hours</th>
-                <th>Subject & Code</th>
-                <th>Classroom</th>
-                <th>Faculty</th>
-                <th style={{ width: '160px', textAlign: 'right' }}>Actions</th>
+                <th scope="col">ID</th>
+                <th scope="col">Day</th>
+                <th scope="col">Time</th>
+                <th scope="col">Subject</th>
+                <th scope="col">Room</th>
+                <th scope="col">Faculty</th>
+                <th scope="col" className="cell-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {timetable.length === 0 ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '30px', color: '#94a3b8' }}>
-                    No lectures scheduled for this branch and semester.
+              {timetable.map((lec) => (
+                <tr key={lec.id}>
+                  <td className="tabular cell-nowrap">#{lec.id}</td>
+                  <td className="cell-nowrap">
+                    <div className="cell-primary">{formatDay(lec.dayOfWeek)}</div>
+                    {lec.lectureDate && (
+                      <div className="cell-secondary tabular">{lec.lectureDate}</div>
+                    )}
+                  </td>
+                  <td className="cell-nowrap tabular">
+                    {lec.startTime.substring(0, 5)}–{lec.endTime.substring(0, 5)}
+                  </td>
+                  <td>
+                    <div className="cell-primary">{lec.subjectName}</div>
+                    <div className="cell-secondary tabular">{lec.subjectCode}</div>
+                  </td>
+                  <td className="cell-nowrap">{lec.classroom}</td>
+                  <td>{lec.facultyName || '—'}</td>
+                  <td className="cell-actions">
+                    <div className="action-group">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(lec)}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        <EditIcon size={14} />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(lec.id)}
+                        className="btn btn-danger btn-sm"
+                      >
+                        <TrashIcon size={14} />
+                        <span>Delete</span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
-              ) : (
-                timetable.map((lec) => (
-                  <tr key={lec.id}>
-                    <td>#{lec.id}</td>
-                    <td><span className="badge badge-primary">{lec.dayOfWeek}</span></td>
-                    <td style={{ fontWeight: 600 }}>
-                      {lec.startTime.substring(0, 5)} - {lec.endTime.substring(0, 5)}
-                    </td>
-                    <td>
-                      <span className="badge badge-warning" style={{ marginRight: '6px' }}>{lec.subjectCode}</span>
-                      {lec.subjectName}
-                    </td>
-                    <td style={{ fontWeight: 600, color: '#0b3c5d' }}>{lec.classroom}</td>
-                    <td>{lec.facultyName || '—'}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: '8px' }}>
-                        <button onClick={() => openEditModal(lec)} className="btn btn-secondary btn-sm">
-                          Edit
-                        </button>
-                        <button onClick={() => handleDelete(lec.id)} className="btn btn-danger btn-sm">
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
         </div>
       )}
 
-      {/* Modal Dialog */}
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h3 style={{ margin: 0, color: '#0b3c5d' }}>
-                {editingEntry ? 'Edit Lecture Schedule' : 'Schedule New Lecture'}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="modal-close">×</button>
+      <Modal
+        isOpen={isModalOpen}
+        title={editingEntry ? 'Edit lecture' : 'Add lecture'}
+        onClose={() => setIsModalOpen(false)}
+      >
+        <Alert type="danger" message={modalError} onClose={() => setModalError('')} />
+        <form onSubmit={handleSubmit}>
+          <div className="form-group">
+            <label htmlFor="tt-sub" className="form-label">
+              Subject
+            </label>
+            <select
+              id="tt-sub"
+              className="form-control"
+              required
+              value={subjectId}
+              onChange={(e) => setSubjectId(e.target.value)}
+            >
+              {subjects.map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {sub.code} — {sub.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="tt-day" className="form-label">
+                Day of week
+              </label>
+              <select
+                id="tt-day"
+                className="form-control"
+                required
+                value={dayOfWeek}
+                onChange={(e) => setDayOfWeek(e.target.value)}
+              >
+                {DAYS.map((d) => (
+                  <option key={d} value={d}>
+                    {formatDay(d)}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <form onSubmit={handleSubmit}>
-              <div className="form-group">
-                <label className="form-label">Subject</label>
-                <select
-                  className="form-control"
-                  required
-                  value={subjectId}
-                  onChange={(e) => setSubjectId(e.target.value)}
-                >
-                  {subjects.map((sub) => (
-                    <option key={sub.id} value={sub.id}>
-                      {sub.code} - {sub.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Day of Week</label>
-                <select
-                  className="form-control"
-                  required
-                  value={dayOfWeek}
-                  onChange={(e) => setDayOfWeek(e.target.value)}
-                >
-                  {DAYS.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label">Start Time</label>
-                  <input
-                    type="time"
-                    required
-                    className="form-control"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">End Time</label>
-                  <input
-                    type="time"
-                    required
-                    className="form-control"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label">Classroom / Lab</label>
-                  <input
-                    type="text"
-                    required
-                    className="form-control"
-                    placeholder="e.g. Room 204 or Lab 3"
-                    value={classroom}
-                    onChange={(e) => setClassroom(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Faculty Name (Optional)</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="e.g. Dr. S. K. Sharma"
-                    value={facultyName}
-                    onChange={(e) => setFacultyName(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
-                <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary">
-                  Cancel
-                </button>
-                <button type="submit" disabled={submitting} className="btn btn-primary">
-                  {submitting ? 'Saving...' : editingEntry ? 'Update Lecture' : 'Save Schedule'}
-                </button>
-              </div>
-            </form>
+            <div className="form-group">
+              <label htmlFor="tt-date" className="form-label">
+                Specific date (optional)
+              </label>
+              <input
+                id="tt-date"
+                type="date"
+                className="form-control"
+                value={lectureDate}
+                onChange={(e) => setLectureDate(e.target.value)}
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="tt-start" className="form-label">
+                Start time
+              </label>
+              <input
+                id="tt-start"
+                type="time"
+                required
+                className="form-control tabular"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="tt-end" className="form-label">
+                End time
+              </label>
+              <input
+                id="tt-end"
+                type="time"
+                required
+                className="form-control tabular"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="tt-room" className="form-label">
+                Classroom or lab
+              </label>
+              <input
+                id="tt-room"
+                type="text"
+                required
+                className="form-control"
+                placeholder="e.g. Room 204"
+                value={classroom}
+                onChange={(e) => setClassroom(e.target.value)}
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="tt-faculty" className="form-label">
+                Faculty name (optional)
+              </label>
+              <input
+                id="tt-faculty"
+                type="text"
+                className="form-control"
+                placeholder="e.g. Dr. S. K. Sharma"
+                value={facultyName}
+                onChange={(e) => setFacultyName(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="modal-actions">
+            <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" disabled={submitting} className="btn btn-primary">
+              {submitting ? 'Saving...' : editingEntry ? 'Save changes' : 'Add lecture'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

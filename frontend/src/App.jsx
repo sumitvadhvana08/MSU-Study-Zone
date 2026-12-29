@@ -5,6 +5,8 @@ import ProtectedRoute from './components/ProtectedRoute';
 
 // Public Pages
 import LandingPage from './pages/LandingPage';
+import AboutPage from './pages/AboutPage';
+import ContactPage from './pages/ContactPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 
@@ -32,6 +34,8 @@ export default function App() {
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<LandingPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
 
@@ -41,7 +45,7 @@ export default function App() {
             <Route path="/student/dashboard" element={<StudentDashboard />} />
             <Route path="/student/materials" element={<StudyMaterials />} />
             <Route path="/student/timetable" element={<Timetable />} />
-            <Route path="/student/syllabus" element={<Navigate to="/student/materials" replace />} />
+            <Route path="/student/syllabus" element={<SyllabusTracker />} />
             <Route path="/student/profile" element={<StudentProfile />} />
           </Route>
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from './Navbar';
@@ -6,11 +6,12 @@ import Sidebar from './Sidebar';
 
 export default function ProtectedRoute({ requiredRole }) {
   const { user, loading, isAuthenticated } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ fontSize: '1.2rem', color: '#0b3c5d', fontWeight: 600 }}>Loading MSU Study Zone...</div>
+      <div className="loading-screen" role="status" aria-live="polite">
+        Loading MSU Study Zone...
       </div>
     );
   }
@@ -25,11 +26,21 @@ export default function ProtectedRoute({ requiredRole }) {
   }
 
   return (
-    <div className="app-layout">
-      <Navbar />
-      <div className="main-content-wrapper">
-        <Sidebar />
-        <main className="main-area">
+    <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+      <Navbar
+        showMenuButton
+        menuOpen={mobileMenuOpen}
+        onMenuToggle={() => setMobileMenuOpen((open) => !open)}
+      />
+      <div className="app-body">
+        <Sidebar
+          mobileOpen={mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+        />
+        <main id="main-content" className="main-area" tabIndex={-1}>
           <Outlet />
         </main>
       </div>

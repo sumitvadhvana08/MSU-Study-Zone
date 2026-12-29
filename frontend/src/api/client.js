@@ -26,14 +26,21 @@ export async function request(url, options = {}) {
     defaultHeaders['X-XSRF-TOKEN'] = decodeURIComponent(csrfToken);
   }
 
-  const response = await fetch(url, {
-    credentials: 'include', // Ensures JSESSIONID cookie is exchanged
-    ...options,
-    headers: {
-      ...defaultHeaders,
-      ...options.headers,
-    },
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      credentials: 'include', // Ensures JSESSIONID cookie is exchanged
+      ...options,
+      headers: {
+        ...defaultHeaders,
+        ...options.headers,
+      },
+    });
+  } catch (networkErr) {
+    const err = new Error('Cannot reach the server. Please make sure the backend is running and try again.');
+    err.status = 0;
+    throw err;
+  }
 
   // Handle file blob stream
   if (options.responseType === 'blob') {
@@ -83,4 +90,6 @@ export async function viewFile(url) {
   if (!win) {
     window.location.href = objectUrl;
   }
+  // Release the blob URL after the browser tab has time to load it
+  setTimeout(() => window.URL.revokeObjectURL(objectUrl), 60000);
 }

@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * Security utility for strictly validating PDF and PowerPoint (PPT/PPTX) file uploads.
@@ -129,6 +131,32 @@ public final class FileValidationUtil {
             }
         } catch (IOException e) {
             throw new BadRequestException("Unable to inspect uploaded file: " + e.getMessage());
+        }
+
+        // Verify the ZIP archive actually contains PowerPoint OOXML entries (not an arbitrary .zip)
+        boolean hasContentTypes = false;
+        boolean hasPresentationEntry = false;
+        try (ZipInputStream zis = new ZipInputStream(file.getInputStream())) {
+            ZipEntry entry;
+            int entriesChecked = 0;
+            while ((entry = zis.getNextEntry()) != null && entriesChecked < 500) {
+                entriesChecked++;
+                String name = entry.getName();
+                if ("[Content_Types].xml".equals(name)) {
+                    hasContentTypes = true;
+                } else if (name != null && name.startsWith("ppt/")) {
+                    hasPresentationEntry = true;
+                }
+                if (hasContentTypes && hasPresentationEntry) {
+                    break;
+                }
+            }
+        } catch (IOException e) {
+            throw new BadRequestException("File signature verification failed: corrupted or invalid PowerPoint (.pptx) archive");
+        }
+
+        if (!hasContentTypes || !hasPresentationEntry) {
+            throw new BadRequestException("File signature verification failed: archive is not a valid PowerPoint (.pptx) presentation");
         }
     }
 

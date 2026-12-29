@@ -16,6 +16,8 @@ public interface StudyMaterialRepository {
 
     List<StudyMaterial> findRecent(int limit);
 
+    List<StudyMaterial> findRecentByBranchAndSemester(Long branchId, Long semesterId, int limit);
+
     StudyMaterial save(StudyMaterial material);
 
     void updateMetadata(Long id, String title, String description, Long subjectId, String materialType);

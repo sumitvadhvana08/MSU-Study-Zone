@@ -15,12 +15,13 @@ export default function SyllabusTracker() {
   async function loadProgress() {
     try {
       setLoading(true);
+      setError('');
       const res = await request('/api/student/syllabus');
       if (res && res.data) {
         setData(res.data);
       }
     } catch (err) {
-      setError(err.message || 'Failed to load syllabus tracker');
+      setError(err.message || 'Failed to load syllabus tracker.');
     } finally {
       setLoading(false);
     }
@@ -29,169 +30,119 @@ export default function SyllabusTracker() {
   async function handleToggle(unitId, currentStatus) {
     try {
       setTogglingUnitId(unitId);
+      setError('');
       const nextStatus = !currentStatus;
       await request(`/api/student/syllabus/units/${unitId}/progress`, {
         method: 'PUT',
         body: JSON.stringify({ completed: nextStatus }),
       });
 
-      // Reload fresh progress from server to recalculate exact percentages
       const res = await request('/api/student/syllabus');
       if (res && res.data) {
         setData(res.data);
       }
     } catch (err) {
-      alert(`Could not update progress: ${err.message}`);
+      setError(`Could not update progress: ${err.message}`);
     } finally {
       setTogglingUnitId(null);
     }
   }
 
   if (loading) {
-    return <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Loading syllabus tracker...</div>;
+    return (
+      <div className="state-box" role="status">
+        Loading syllabus checklist...
+      </div>
+    );
   }
 
   if (!data) {
-    return <Alert type="danger" message={error || 'No syllabus data available'} />;
+    return (
+      <div>
+        <Alert type="danger" message={error || 'No syllabus data available.'} onClose={() => setError('')} />
+        <button type="button" onClick={loadProgress} className="btn btn-secondary btn-sm">
+          Try again
+        </button>
+      </div>
+    );
   }
 
   const { totalSubjects, totalUnits, completedUnits, overallPercentage, subjects } = data;
 
   return (
     <div>
-      <div className="page-header">
+      <header className="page-header">
         <div>
-          <h1 className="page-title">🎯 Syllabus Completion Tracker</h1>
-          <p className="page-subtitle">
-            Check off completed instructional units to track exam preparation progress in real time
-          </p>
+          <h1 className="page-title">Syllabus</h1>
+          <p className="page-subtitle">Check off units as you finish studying them.</p>
         </div>
-      </div>
+      </header>
 
       <Alert type="danger" message={error} onClose={() => setError('')} />
 
-      {/* Overall Progress Banner */}
-      <div className="card" style={{ marginBottom: '24px', background: 'linear-gradient(135deg, #0b3c5d, #1d65a6)', color: '#ffffff' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+      <div className="progress-summary">
+        <div className="progress-summary-top">
           <div>
-            <div style={{ fontSize: '0.88rem', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.85, fontWeight: 600 }}>
-              Overall Semester Progress
-            </div>
-            <div style={{ fontSize: '2.5rem', fontWeight: 800, marginTop: '2px' }}>
-              {overallPercentage}%
-            </div>
-            <div style={{ fontSize: '0.9rem', opacity: 0.9 }}>
-              {completedUnits} of {totalUnits} total syllabus units marked complete
-            </div>
+            <div className="muted-text">Overall completion</div>
+            <div className="progress-pct">{overallPercentage}%</div>
           </div>
-
-          <div style={{ textAlign: 'right' }}>
-            <span style={{
-              background: 'rgba(255,255,255,0.2)',
-              padding: '6px 14px',
-              borderRadius: '20px',
-              fontSize: '0.85rem',
-              fontWeight: 600
-            }}>
-              {totalSubjects} Active Subjects
-            </span>
+          <div className="muted-text tabular">
+            {completedUnits} of {totalUnits} units · {totalSubjects} subjects
           </div>
         </div>
-
-        <div className="progress-container" style={{ height: '12px', background: 'rgba(255,255,255,0.25)', marginTop: '16px' }}>
-          <div className="progress-bar" style={{ width: `${overallPercentage}%`, background: '#ffd166' }}></div>
+        <div className="progress-track" role="progressbar" aria-valuenow={overallPercentage} aria-valuemin={0} aria-valuemax={100}>
+          <div className="progress-fill" style={{ width: `${overallPercentage}%` }} />
         </div>
       </div>
 
-      {/* Subject-Wise Unit Breakdown */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-        {subjects.map((sub) => (
-          <div key={sub.subjectId} className="card">
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '12px',
-              borderBottom: '1px solid #e2e8f0',
-              paddingBottom: '14px',
-              marginBottom: '16px'
-            }}>
-              <div>
-                <span className="badge badge-primary" style={{ marginRight: '8px' }}>
-                  {sub.subjectCode}
-                </span>
-                <span style={{ fontWeight: 700, fontSize: '1.15rem', color: '#0b3c5d' }}>
-                  {sub.subjectName}
-                </span>
+      {subjects.length === 0 ? (
+        <div className="state-box">No subjects found for your current branch and semester.</div>
+      ) : (
+        subjects.map((sub) => (
+          <section key={sub.subjectId} className="subject-group">
+            <div className="subject-group-header subject-group-header-spread">
+              <div className="subject-header-title-wrap">
+                <span className="tag tag-code">{sub.subjectCode}</span>
+                <h2 className="subject-group-title">{sub.subjectName}</h2>
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#475569' }}>
-                  {sub.completedUnits} / {sub.totalUnits} Units ({sub.completionPercentage}%)
+              <div className="subject-header-progress">
+                <span className="muted-text tabular">
+                  {sub.completedUnits}/{sub.totalUnits} ({sub.completionPercentage}%)
                 </span>
-                <div style={{ width: '100px' }} className="progress-container">
-                  <div className="progress-bar" style={{ width: `${sub.completionPercentage}%` }}></div>
+                <div className="progress-track progress-track-sm">
+                  <div className="progress-fill" style={{ width: `${sub.completionPercentage}%` }} />
                 </div>
               </div>
             </div>
 
-            {/* Units Checklist */}
             {sub.units.length === 0 ? (
-              <p style={{ color: '#94a3b8', fontSize: '0.88rem' }}>No syllabus units listed yet for this subject.</p>
+              <div className="state-box">No syllabus units listed for this subject yet.</div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="checklist">
                 {sub.units.map((unit) => (
                   <label
                     key={unit.unitId}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '14px',
-                      padding: '10px 14px',
-                      borderRadius: '8px',
-                      background: unit.completed ? '#ecfdf5' : '#f8fafc',
-                      border: `1px solid ${unit.completed ? '#a7f3d0' : '#e2e8f0'}`,
-                      cursor: togglingUnitId === unit.unitId ? 'wait' : 'pointer',
-                      transition: 'all 0.15s ease'
-                    }}
+                    className={`checklist-row${unit.completed ? ' done' : ''}`}
                   >
                     <input
                       type="checkbox"
+                      className="checklist-input"
                       checked={unit.completed}
                       disabled={togglingUnitId === unit.unitId}
                       onChange={() => handleToggle(unit.unitId, unit.completed)}
-                      style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#10b981' }}
                     />
-                    <div style={{ flex: 1 }}>
-                      <span style={{
-                        fontWeight: 600,
-                        marginRight: '8px',
-                        color: unit.completed ? '#065f46' : '#0b3c5d',
-                        textDecoration: unit.completed ? 'line-through' : 'none'
-                      }}>
-                        Unit {unit.unitNumber}:
-                      </span>
-                      <span style={{
-                        color: unit.completed ? '#047857' : '#334155',
-                        textDecoration: unit.completed ? 'line-through' : 'none'
-                      }}>
-                        {unit.unitTitle}
-                      </span>
-                    </div>
-
-                    {unit.completed && (
-                      <span className="badge badge-success" style={{ fontSize: '0.7rem' }}>
-                        Done
-                      </span>
-                    )}
+                    <span className="checklist-text">
+                      <span className="checklist-unit-num">Unit {unit.unitNumber}</span>
+                      {unit.unitTitle}
+                    </span>
+                    {unit.completed && <span className="tag tag-active">Done</span>}
                   </label>
                 ))}
               </div>
             )}
-          </div>
-        ))}
-      </div>
+          </section>
+        ))
+      )}
     </div>
   );
 }

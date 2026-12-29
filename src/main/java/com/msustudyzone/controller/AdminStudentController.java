@@ -3,6 +3,8 @@ package com.msustudyzone.controller;
 import com.msustudyzone.dto.ApiResponse;
 import com.msustudyzone.dto.ToggleActiveRequest;
 import com.msustudyzone.dto.UserResponse;
+import com.msustudyzone.exception.ResourceNotFoundException;
+import com.msustudyzone.model.Role;
 import com.msustudyzone.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -45,6 +47,9 @@ public class AdminStudentController {
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<UserResponse>> getStudentById(@PathVariable Long id) {
         UserResponse student = userService.getUserById(id);
+        if (student.role() != Role.STUDENT) {
+            throw new ResourceNotFoundException("Student not found with id: " + id);
+        }
         return ResponseEntity.ok(ApiResponse.success(student));
     }
 
